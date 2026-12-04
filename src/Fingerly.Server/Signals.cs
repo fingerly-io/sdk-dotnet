@@ -248,4 +248,7 @@ public static class Signals
 
     /// <summary>Group and detector: a managed Android work profile or secondary user profile without cloner indicators.</summary>
     public const string SecondaryUserProfile = "secondary_user_profile";
+
+    /// <summary>Group and detector: an app inside a hidden, separately locked Android profile.</summary>
+    public const string PrivateProfile = "private_profile";
 }
