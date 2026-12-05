@@ -32,7 +32,7 @@ public class NamedValuesTest
         "attestation_downgrade", "repeated_reinstall", "device_activity_high",
         "device_activity_very_high", "play_device_integrity_failed", "play_app_unrecognized",
         "attestation_failed", "report_incomplete", "probe_errors", "custom_root_ca",
-        "secondary_user_profile",
+        "secondary_user_profile", "private_profile",
     };
 
     private static readonly string[] ServerGroups =
@@ -44,7 +44,7 @@ public class NamedValuesTest
         "identity_obfuscated", "developer_tools", "remote_control", "bot", "high_activity", "incognito_mode",
         "privacy_settings", "embedded_web_view", "active_call", "attestation_missing",
         "attestation_failed", "device_inconsistent", "report_incomplete", "custom_root_ca",
-        "secondary_user_profile",
+        "secondary_user_profile", "private_profile",
     };
 
     private static Dictionary<string, string> Constants(Type type)
@@ -82,7 +82,7 @@ public class NamedValuesTest
     public void SignalsCoverEveryServerDetectorAndGroup()
     {
         string[] expected = ServerDetectors.Union(ServerGroups).ToArray();
-        Assert.Equal(75, expected.Length);
+        Assert.Equal(76, expected.Length);
         AssertConstants(typeof(Signals), expected);
     }
 
