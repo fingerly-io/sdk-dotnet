@@ -64,13 +64,9 @@ public sealed class EventTrigger
         SignalSecondaryUserProfile,
     };
 
-    /// <summary>The signal or signal group, such as <c>vpn</c>, <c>tampering</c> or <c>attestation_failed</c>. See <see cref="Signals"/>.</summary>
+    /// <summary>The signal group, such as <c>vpn</c>, <c>tampering</c> or <c>attestation_failed</c>. The individual detectors are in the archived document's <c>risk.triggers</c>. See <see cref="Signals"/>.</summary>
     [JsonPropertyName("signal")]
     public string? Signal { get; init; }
-
-    /// <summary>Optional group identifier when returned alongside a raw signal.</summary>
-    [JsonPropertyName("group")]
-    public string? Group { get; init; }
 
     /// <summary>The group's combined weight in this score.</summary>
     [JsonPropertyName("weight")]
