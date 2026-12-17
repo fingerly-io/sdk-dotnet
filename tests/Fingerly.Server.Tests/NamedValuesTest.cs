@@ -109,7 +109,7 @@ public class NamedValuesTest
         AssertConstants(
             typeof(Browsers),
             "Brave", "Chrome", "DuckDuckGo", "Edge", "Firefox", "Opera", "Safari", "Samsung Internet",
-            "Vivaldi", "Yandex Browser");
+            "Tor Browser", "Vivaldi", "Yandex Browser");
         AssertConstants(typeof(OperatingSystems), "Android", "ChromeOS", "iOS", "Linux", "macOS", "Windows");
         AssertConstants(
             typeof(SdkPlatforms),

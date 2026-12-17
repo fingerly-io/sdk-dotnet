@@ -372,7 +372,7 @@ public static class Browsers
     /// <summary>Edge.</summary>
     public const string Edge = "Edge";
 
-    /// <summary>Firefox. Tor Browser presents itself as Firefox.</summary>
+    /// <summary>Firefox, and Tor Browser on Android, which presents itself as Firefox.</summary>
     public const string Firefox = "Firefox";
 
     /// <summary>Opera.</summary>
@@ -383,6 +383,9 @@ public static class Browsers
 
     /// <summary>Samsung Internet.</summary>
     public const string SamsungInternet = "Samsung Internet";
+
+    /// <summary>Tor Browser. Its version is that of the Firefox it is built on.</summary>
+    public const string TorBrowser = "Tor Browser";
 
     /// <summary>Vivaldi, when its user lets it name itself.</summary>
     public const string Vivaldi = "Vivaldi";
