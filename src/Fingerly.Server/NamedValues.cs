@@ -354,11 +354,199 @@ public static class AiVerificationResults
 }
 
 /// <summary>
-/// The <see cref="FingerlyApiException.RateLimitScope"/> values this SDK acts
-/// on, as the exact strings the API sends. Other scopes can appear.
+/// The browsers <see cref="Event.Agent"/> can name. That field also names
+/// apps, crawlers, AI agents and tools, so it is not a closed set: compare
+/// with these and let any other value through.
+/// </summary>
+public static class Browsers
+{
+    /// <summary>Brave.</summary>
+    public const string Brave = "Brave";
+
+    /// <summary>Chrome, and a browser that names itself nowhere, such as Vivaldi by default.</summary>
+    public const string Chrome = "Chrome";
+
+    /// <summary>DuckDuckGo.</summary>
+    public const string DuckDuckGo = "DuckDuckGo";
+
+    /// <summary>Edge.</summary>
+    public const string Edge = "Edge";
+
+    /// <summary>Firefox. Tor Browser presents itself as Firefox.</summary>
+    public const string Firefox = "Firefox";
+
+    /// <summary>Opera.</summary>
+    public const string Opera = "Opera";
+
+    /// <summary>Safari.</summary>
+    public const string Safari = "Safari";
+
+    /// <summary>Samsung Internet.</summary>
+    public const string SamsungInternet = "Samsung Internet";
+
+    /// <summary>Vivaldi, when its user lets it name itself.</summary>
+    public const string Vivaldi = "Vivaldi";
+
+    /// <summary>Yandex Browser.</summary>
+    public const string YandexBrowser = "Yandex Browser";
+}
+
+/// <summary>
+/// The operating systems <see cref="Event.Os"/> can name, without a release.
+/// </summary>
+public static class OperatingSystems
+{
+    /// <summary>Android.</summary>
+    public const string Android = "Android";
+
+    /// <summary>ChromeOS.</summary>
+    public const string ChromeOs = "ChromeOS";
+
+    /// <summary>iOS and iPadOS.</summary>
+    public const string Ios = "iOS";
+
+    /// <summary>Linux.</summary>
+    public const string Linux = "Linux";
+
+    /// <summary>macOS. An iPad asking for desktop sites also says macOS.</summary>
+    public const string MacOs = "macOS";
+
+    /// <summary>Windows.</summary>
+    public const string Windows = "Windows";
+}
+
+/// <summary>
+/// The SDKs <see cref="Event.SdkPlatform"/> can name. It is finer than the
+/// scoring profile in <see cref="Event.Platform"/>: a Flutter app on iOS is
+/// scored as iOS.
+/// </summary>
+public static class SdkPlatforms
+{
+    /// <summary>The browser SDK, and the framework packages built on it.</summary>
+    public const string Web = "web";
+
+    /// <summary>The iOS SDK.</summary>
+    public const string Ios = "ios";
+
+    /// <summary>The Android SDK.</summary>
+    public const string Android = "android";
+
+    /// <summary>React Native on iOS.</summary>
+    public const string ReactNativeIos = "react-native-ios";
+
+    /// <summary>React Native on Android.</summary>
+    public const string ReactNativeAndroid = "react-native-android";
+
+    /// <summary>Flutter on iOS.</summary>
+    public const string FlutterIos = "flutter-ios";
+
+    /// <summary>Flutter on Android.</summary>
+    public const string FlutterAndroid = "flutter-android";
+
+    /// <summary>Lynx on iOS.</summary>
+    public const string LynxIos = "lynx-ios";
+
+    /// <summary>Lynx on Android.</summary>
+    public const string LynxAndroid = "lynx-android";
+}
+
+/// <summary>
+/// Which risk profile scored an event: the <c>source</c> of an archived
+/// document's <c>risk</c>.
+/// </summary>
+public static class RiskSources
+{
+    /// <summary>The SDK key's own profile.</summary>
+    public const string Key = "key";
+
+    /// <summary>The organization's profile.</summary>
+    public const string Organization = "organization";
+
+    /// <summary>The weights the platform ships with.</summary>
+    public const string Default = "default";
+}
+
+/// <summary>
+/// Why identify requests were refused: the <c>reason</c> of an
+/// <c>identification.refused</c> webhook.
+/// </summary>
+public static class RefusalReasons
+{
+    /// <summary>The key has expired.</summary>
+    public const string ExpiredKey = "expired_key";
+
+    /// <summary>The key was revoked.</summary>
+    public const string RevokedKey = "revoked_key";
+
+    /// <summary>The site is not among the key's allowed origins.</summary>
+    public const string OriginNotAllowed = "origin_not_allowed";
+
+    /// <summary>A secret key was sent from a mobile app.</summary>
+    public const string SecretKeyInApp = "secret_key_in_app";
+
+    /// <summary>The production key names no app for the platform.</summary>
+    public const string AppNotConfigured = "app_not_configured";
+
+    /// <summary>The app is not among the key's allowed apps.</summary>
+    public const string AppNotAllowed = "app_not_allowed";
+
+    /// <summary>The organization is suspended or closed.</summary>
+    public const string OrganizationSuspended = "organization_suspended";
+
+    /// <summary>Billing is blocked.</summary>
+    public const string BillingBlocked = "billing_blocked";
+
+    /// <summary>The organization is out of credit.</summary>
+    public const string NoCredit = "no_credit";
+
+    /// <summary>A rate limit was exceeded; <c>scope</c> says which.</summary>
+    public const string RateLimited = "rate_limited";
+}
+
+/// <summary>
+/// Which limit refused a request: <see
+/// cref="FingerlyApiException.RateLimitScope"/>, and the <c>scope</c> of an
+/// <c>identification.refused</c> webhook for <c>rate_limited</c>.
 /// </summary>
 public static class RateLimitScopes
 {
-    /// <summary>The organization's daily allowance, renewed at the next UTC day.</summary>
+    /// <summary>The key's own limit.</summary>
+    public const string Key = "key";
+
+    /// <summary>The organization's limit.</summary>
+    public const string Organization = "organization";
+
+    /// <summary>The organization's limit on staging and development traffic together.</summary>
+    public const string OrganizationNonproduction = "organization_nonproduction";
+
+    /// <summary>The share of the organization's limit that is kept for production.</summary>
+    public const string OrganizationReserve = "organization_reserve";
+
+    /// <summary>The project's share of the organization's limit.</summary>
+    public const string ProjectShare = "project_share";
+
+    /// <summary>One visitor address sending too fast with a public key.</summary>
+    public const string Address = "address";
+
+    /// <summary>The organization's daily allowance, renewed at the next UTC day. Only agent sightings have one.</summary>
     public const string Daily = "daily";
+}
+
+/// <summary>
+/// An organization's billing status: <c>previous_status</c> and
+/// <c>current_status</c> of a <c>billing.status_changed</c> webhook.
+/// </summary>
+public static class BillingStatuses
+{
+    /// <summary>No payment method on file. Traffic is paid from credit.</summary>
+    public const string Free = "free";
+
+    /// <summary>A payment method is on file.</summary>
+    public const string Active = "active";
+
+    /// <summary>A payment failed. Traffic is still accepted.</summary>
+    public const string PastDue = "past_due";
+
+    /// <summary>Identify requests are refused.</summary>
+    public const string Blocked = "blocked";
 }

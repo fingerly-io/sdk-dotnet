@@ -65,7 +65,7 @@ public class NamedValuesTest
     private static string PascalCase(string value) =>
         value.Length == 0
             ? "Ok"
-            : string.Concat(value.Split('_', '.').Select(part =>
+            : string.Concat(value.Split('_', '.', '-', ' ').Select(part =>
                 char.ToUpper(part[0], CultureInfo.InvariantCulture) + part.Substring(1)));
 
     private static void AssertConstants(Type type, params string[] expected)
@@ -74,7 +74,8 @@ public class NamedValuesTest
         Assert.Equal(expected.OrderBy(v => v, StringComparer.Ordinal), constants.Values.OrderBy(v => v, StringComparer.Ordinal));
         foreach (KeyValuePair<string, string> constant in constants)
         {
-            Assert.Equal(PascalCase(constant.Value), constant.Key);
+            // A value with its own capitals, such as "macOS", is a name of one word here: MacOs.
+            Assert.Equal(PascalCase(constant.Value), constant.Key, ignoreCase: constant.Value.Any(char.IsUpper));
         }
     }
 
@@ -105,6 +106,25 @@ public class NamedValuesTest
         AssertConstants(typeof(Platforms), "web", "android", "ios");
         AssertConstants(typeof(AnonymityNetworks), "tor", "relay", "vpn", "proxy", "hosting");
         AssertConstants(typeof(DeviceKinds), "desktop", "mobile", "tablet", "server");
+        AssertConstants(
+            typeof(Browsers),
+            "Brave", "Chrome", "DuckDuckGo", "Edge", "Firefox", "Opera", "Safari", "Samsung Internet",
+            "Vivaldi", "Yandex Browser");
+        AssertConstants(typeof(OperatingSystems), "Android", "ChromeOS", "iOS", "Linux", "macOS", "Windows");
+        AssertConstants(
+            typeof(SdkPlatforms),
+            "web", "ios", "android", "react-native-ios", "react-native-android", "flutter-ios",
+            "flutter-android", "lynx-ios", "lynx-android");
+        AssertConstants(typeof(RiskSources), "key", "organization", "default");
+        AssertConstants(
+            typeof(RefusalReasons),
+            "expired_key", "revoked_key", "origin_not_allowed", "secret_key_in_app", "app_not_configured",
+            "app_not_allowed", "organization_suspended", "billing_blocked", "no_credit", "rate_limited");
+        AssertConstants(
+            typeof(RateLimitScopes),
+            "key", "organization", "organization_nonproduction", "organization_reserve", "project_share",
+            "address", "daily");
+        AssertConstants(typeof(BillingStatuses), "free", "active", "past_due", "blocked");
         AssertConstants(typeof(VisitorKinds), "human", "ai_bot", "automation", "search_crawler", "unknown");
         AssertConstants(typeof(AiPurposes), "training", "search", "user_fetch", "agent");
         AssertConstants(typeof(AiRuntimes), "provider_cloud", "hosted_browser", "user_device");
