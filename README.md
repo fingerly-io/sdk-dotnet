@@ -35,8 +35,8 @@ scores how suspicious it is.
 2. **Install.**
 
    ```sh
-   dotnet add package Fingerly.Server --version 0.5.4
-   dotnet add package Fingerly.Server.AspNetCore --version 0.5.4   # for the proxy and DI
+   dotnet add package Fingerly.Server --version 0.6.0
+   dotnet add package Fingerly.Server.AspNetCore --version 0.6.0   # for the proxy and DI
    ```
 
 3. **Read an event.**
@@ -235,13 +235,18 @@ they never collide with the properties they describe (or with
 | `Signals` | `EventTrigger.Signal` (signal groups, such as `Signals.Vpn`) and the archived document's `risk.triggers[].signal` (detectors, such as `Signals.VpnPublic`) |
 | `SuspectLevels` | `Event.SuspectLevel` and `EventListOptions.Level` |
 | `Confidences` | `EventTrigger.Confidence` |
-| `EventStates`, `Environments`, `Platforms` | `Event.State`, `Event.Environment`, `Event.Platform` |
+| `EventStates`, `Environments`, `Platforms`, `SdkPlatforms` | `Event.State`, `Event.Environment`, `Event.Platform`, `Event.SdkPlatform` |
+| `Browsers`, `OperatingSystems` | `Event.Agent`, `Event.Os`. `Agent` names apps, crawlers, AI agents and tools too, so keep a default branch |
 | `AnonymityNetworks`, `DeviceKinds`, `VisitorKinds` | `Event.AnonymityNetwork`, `Event.DeviceKind`, `Event.VisitorKind` and `EventListOptions.Kind`, and `AgentAnswer.VisitorKind` (only there `VisitorKinds.Unknown`) |
 | `AiPurposes`, `AiRuntimes` | `AiAgent.Purpose` (and `EventListOptions.AiPurpose`), `AiAgent.Runtime` |
 | `AiVerificationMethods`, `AiVerificationResults` | `AiVerification.Method`, `AiVerification.Result` |
 | `AttestationStates`, `AttestationStatuses`, `AttestSkippedReasons` | the archived document's `attestation.state`, `attestation.status` and `attestation.attest_skipped` |
 | `VerifyReasons` | `VerifyResult.Reason` |
+| `RiskSources` | The archived document's `risk.source` |
+| `RateLimitScopes` | `FingerlyApiException.RateLimitScope`, and `scope` in an `identification.refused` webhook |
 | `WebhookEventTypes`, `WebhookEnvironments` | `WebhookEvent.Type`, `WebhookEvent.Environment` |
+| `RefusalReasons` | `reason` in an `identification.refused` webhook |
+| `BillingStatuses` | `previous_status` and `current_status` in a `billing.status_changed` webhook |
 
 ```csharp
 bool suppressed = ev.Triggers.Any(t => t.Signal == Signals.FingerprintSuppressed);
@@ -524,7 +529,7 @@ const fingerly = await load({ apiKey: 'fly_pk_…', endpoints: '/k7x2qm4a' })
 | Origin | A request without either `Origin` or a validated native `X-Fingerly-SDK-Platform` header (listed below) is rejected locally with `400` (`missing_origin`), and `X-Fingerly-Origin` is never synthesized from `Host`, `Referer` or the request URL. Only one channel goes upstream: when `Origin` is present it is sent as `X-Fingerly-Origin` and the platform header is dropped, as the API's direct path treats such a request as a browser one. |
 | Body size | Bodies over 1 MiB get `413`, enforced while reading rather than after buffering. |
 | Forwarded upstream | All incoming `X-Fingerly-*`, `Cookie`, `Authorization` and trace-context headers are stripped, restoring only a validated `X-Fingerly-SDK-Platform` (for a request without `Origin`) alongside `X-Fingerly-Host`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*` and the Web Bot Auth `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes). |
-| Proxy identity | The proxy reports itself upstream as `dotnet/0.5.4`, which the dashboard shows per proxy. |
+| Proxy identity | The proxy reports itself upstream as `dotnet/0.6.0`, which the dashboard shows per proxy. |
 | Relayed back | Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After`, with `Cache-Control: no-store` added. |
 | Upstream timeout | `504` ("Gateway timeout") if the upstream did not answer within `Timeout` (5 seconds by default). |
 | Other upstream failures | `502` ("Bad gateway") for anything else: refused, reset, truncated, larger than 4 MiB, undecodable, a redirect (never followed), or a status outside 200 to 599. |
