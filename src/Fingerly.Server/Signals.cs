@@ -213,6 +213,9 @@ public static class Signals
     /// <summary>Detector: a private browsing window.</summary>
     public const string Incognito = "incognito";
 
+    /// <summary>Detector: one of many private visits that look alike.</summary>
+    public const string PrivateRecurrence = "private_recurrence";
+
     /// <summary>Group and detector: hardened privacy settings. Ships at weight zero.</summary>
     public const string PrivacySettings = "privacy_settings";
 

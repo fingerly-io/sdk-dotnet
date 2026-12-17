@@ -24,7 +24,7 @@ public class NamedValuesTest
         "residential_proxy_high_confidence", "vpn_public", "vpn_relay",
         "vpn_mobile", "vpn_os_mismatch", "vpn_low_confidence", "vpn_medium_confidence",
         "vpn_high_confidence", "ip_blocklist_email_spam", "ip_blocklist_attack_source",
-        "ip_abuser", "datacenter_ip", "bogon_ip", "anycast_ip", "incognito", "bad_bot",
+        "ip_abuser", "datacenter_ip", "bogon_ip", "anycast_ip", "incognito", "private_recurrence", "bad_bot",
         "ai_spoofed", "automation", "fetch_metadata_missing", "web_ticket_missing", "web_ticket_invalid",
         "antidetect_browser", "virtual_machine", "fingerprint_suppressed", "identity_obfuscated", "privacy_settings",
         "embedded_web_view", "remote_control", "emulator", "root_apps", "bootloader_unlocked", "app_cloner",
@@ -82,7 +82,7 @@ public class NamedValuesTest
     public void SignalsCoverEveryServerDetectorAndGroup()
     {
         string[] expected = ServerDetectors.Union(ServerGroups).ToArray();
-        Assert.Equal(76, expected.Length);
+        Assert.Equal(77, expected.Length);
         AssertConstants(typeof(Signals), expected);
     }
 
