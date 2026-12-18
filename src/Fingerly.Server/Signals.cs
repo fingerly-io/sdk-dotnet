@@ -24,7 +24,7 @@ namespace Fingerly;
 /// </remarks>
 public static class Signals
 {
-    /// <summary>Group and detector: a published Tor exit node.</summary>
+    /// <summary>Group and detector: a Tor exit node.</summary>
     public const string Tor = "tor";
 
     /// <summary>Group: a declared datacenter proxy or an unexplained datacenter address.</summary>
@@ -141,7 +141,7 @@ public static class Signals
     /// <summary>Detector: an app running under a cloning framework.</summary>
     public const string AppCloner = "app_cloner";
 
-    /// <summary>Detector: an app Google Play does not recognise, or signed by a certificate the key does not allow.</summary>
+    /// <summary>Detector: an app Google Play does not recognise, or one the key does not allow.</summary>
     public const string PlayAppUnrecognized = "play_app_unrecognized";
 
     /// <summary>Group and detector: a device that looks mass-provisioned or reset-fresh.</summary>
