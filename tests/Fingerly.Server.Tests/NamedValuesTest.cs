@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -130,6 +132,60 @@ public class NamedValuesTest
         AssertConstants(typeof(AiRuntimes), "provider_cloud", "hosted_browser", "user_device");
         AssertConstants(typeof(AiVerificationMethods), "signature", "ip_list", "reverse_dns", "none");
         AssertConstants(typeof(AiVerificationResults), "pass", "fail", "not_attempted");
+        AssertConstants(typeof(AiAgentIds), AgentIds);
+        AssertConstants(typeof(AiProviders), ProviderIds);
+    }
+
+    // The agent and provider identifiers, in the order of the server's catalogue.
+    private static readonly string[] AgentIds =
+    {
+        "gptbot", "oai-searchbot", "chatgpt-user", "chatgpt-agent", "claude-agent", "claude-user",
+        "claude-searchbot", "claudebot", "claude-web", "anthropic-ai", "google-agent", "google-notebooklm",
+        "gemini-deep-research", "google-cloudvertexbot", "perplexity-user", "perplexitybot",
+        "meta-externalfetcher", "meta-externalagent", "meta-webindexer", "amzn-user", "amzn-searchbot",
+        "amazonbot", "mistralai-user", "duckassistbot", "bytespider", "ccbot", "youbot", "diffbot",
+        "cohere-ai", "timpibot", "omgili", "imagesiftbot", "ai2bot", "browserbase",
+    };
+
+    private static readonly string[] ProviderIds =
+    {
+        "openai", "anthropic", "google", "perplexity", "meta", "amazon", "mistral-ai", "duckduckgo",
+        "bytedance", "common-crawl", "you-com", "diffbot", "cohere", "timpi", "webz-io", "imagesift",
+        "allen-institute-for-ai", "browserbase",
+    };
+
+    private static string[] ContractEnum(string schema, string property)
+    {
+        using JsonDocument openApi = JsonDocument.Parse(
+            File.ReadAllBytes(Path.Combine(Fixtures.ContractDirectory, "openapi.json")));
+        return openApi.RootElement
+            .GetProperty("components").GetProperty("schemas").GetProperty(schema)
+            .GetProperty("properties").GetProperty(property).GetProperty("enum")
+            .EnumerateArray().Select(value => value.GetString()!).ToArray();
+    }
+
+    // The server publishes both sets as enums; a new agent turns this red until
+    // its constant is added here and in the class.
+    [Fact]
+    public void AiIdentifiersMatchTheContract()
+    {
+        Assert.Equal(34, AgentIds.Length);
+        Assert.Equal(18, ProviderIds.Length);
+        Assert.Equal(AgentIds, ContractEnum("AIAgentOut", "id"));
+        Assert.Equal(ProviderIds, ContractEnum("AIAgentOut", "provider"));
+        Assert.Equal(AgentIds, EventsQueryEnum("ai_agent"));
+        Assert.Equal(ProviderIds, EventsQueryEnum("ai_provider"));
+    }
+
+    private static string[] EventsQueryEnum(string name)
+    {
+        using JsonDocument openApi = JsonDocument.Parse(
+            File.ReadAllBytes(Path.Combine(Fixtures.ContractDirectory, "openapi.json")));
+        JsonElement parameter = openApi.RootElement
+            .GetProperty("paths").GetProperty("/api/v1/events").GetProperty("get").GetProperty("parameters")
+            .EnumerateArray().Single(p => p.GetProperty("name").GetString() == name);
+        return parameter.GetProperty("schema").GetProperty("enum")
+            .EnumerateArray().Select(value => value.GetString()!).ToArray();
     }
 
     [Fact]

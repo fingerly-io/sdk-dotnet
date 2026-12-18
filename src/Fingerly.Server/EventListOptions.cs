@@ -50,11 +50,20 @@ public sealed class EventListOptions
     public string? Kind { get; set; }
 
     /// <summary>
-    /// Restricts it to AI agents from one operator, exactly as events name it
-    /// in <see cref="AiAgent.Provider"/>, such as <c>OpenAI</c>. The match is
-    /// case-sensitive.
+    /// Restricts it to AI agents from one operator, by its identifier as in
+    /// <see cref="Fingerly.AiAgent.Provider"/>, such as <c>openai</c>; see
+    /// <see cref="AiProviders"/>. The server rejects a provider it does not
+    /// know.
     /// </summary>
     public string? AiProvider { get; set; }
+
+    /// <summary>
+    /// Restricts it to one AI agent, by its identifier as in
+    /// <see cref="Fingerly.AiAgent.Id"/>, such as <c>chatgpt-agent</c>; see
+    /// <see cref="AiAgentIds"/>. The server rejects an agent it does not know.
+    /// Set together with <see cref="AiProvider"/>, both must match.
+    /// </summary>
+    public string? AiAgent { get; set; }
 
     /// <summary>
     /// Restricts it to AI agents with one purpose, such as <c>user_fetch</c>;
@@ -73,7 +82,7 @@ public sealed class EventListOptions
     /// </exception>
     internal string ToQuery()
     {
-        var parts = new List<string>(9);
+        var parts = new List<string>(10);
         if (From.HasValue)
         {
             parts.Add("from=" + Uri.EscapeDataString(Format(From.Value)));
@@ -105,6 +114,10 @@ public sealed class EventListOptions
         if (AiProvider is not null)
         {
             parts.Add("ai_provider=" + Uri.EscapeDataString(AiProvider));
+        }
+        if (AiAgent is not null)
+        {
+            parts.Add("ai_agent=" + Uri.EscapeDataString(AiAgent));
         }
         if (AiPurpose is not null)
         {

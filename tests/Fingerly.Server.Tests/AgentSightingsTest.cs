@@ -110,7 +110,7 @@ public class AgentSightingsTest
             count = sent.RootElement.GetProperty("items").GetArrayLength();
         }
         var items = string.Join(",", Enumerable.Repeat(
-            "{\"ttl\":" + ttl + ",\"visitor_kind\":\"ai_bot\",\"agent\":\"GPTBot\",\"ai\":{\"name\":\"GPTBot\",\"provider\":\"OpenAI\",\"purpose\":\"training\",\"runtime\":\"provider_cloud\",\"declared\":true,\"verification\":{\"method\":\"none\",\"result\":\"not_attempted\"}}}",
+            "{\"ttl\":" + ttl + ",\"visitor_kind\":\"ai_bot\",\"agent\":\"GPTBot\",\"ai\":{\"id\":\"gptbot\",\"name\":\"GPTBot\",\"provider\":\"openai\",\"provider_name\":\"OpenAI\",\"purpose\":\"training\",\"runtime\":\"provider_cloud\",\"declared\":true,\"verification\":{\"method\":\"none\",\"result\":\"not_attempted\"}}}",
             count));
         context.Response.ContentType = "application/json";
         await context.Response.WriteAsync("{\"rules_version\":\"" + rulesVersion + "\",\"items\":[" + items + "]}");

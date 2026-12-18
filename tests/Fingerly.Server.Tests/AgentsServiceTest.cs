@@ -83,7 +83,9 @@ public class AgentsServiceTest
         Assert.Equal(VisitorKinds.AiBot, gptBot.VisitorKind);
         Assert.Equal("GPTBot", gptBot.Agent);
         AiAgent ai = Assert.IsType<AiAgent>(gptBot.Ai);
-        Assert.Equal("OpenAI", ai.Provider);
+        Assert.Equal(AiAgentIds.Gptbot, ai.Id);
+        Assert.Equal(AiProviders.Openai, ai.Provider);
+        Assert.Equal("OpenAI", ai.ProviderName);
         Assert.Equal(AiPurposes.Training, ai.Purpose);
         Assert.Equal(AiRuntimes.ProviderCloud, ai.Runtime);
         Assert.True(ai.Declared);
@@ -94,7 +96,9 @@ public class AgentsServiceTest
 
         AgentAnswer signed = result.Items[3];
         Assert.Equal(0, signed.Ttl);
-        Assert.Equal(AiPurposes.Agent, signed.Ai!.Purpose);
+        Assert.Equal(AiAgentIds.ChatgptAgent, signed.Ai!.Id);
+        Assert.Equal("ChatGPT agent", signed.Ai.Name);
+        Assert.Equal(AiPurposes.Agent, signed.Ai.Purpose);
         Assert.Equal(AiVerificationMethods.Signature, signed.Ai.Verification!.Method);
 
         AgentAnswer googlebot = result.Items[4];

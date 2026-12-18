@@ -83,8 +83,10 @@ public class ContractTest
 
         Assert.Equal(VisitorKinds.AiBot, stored.VisitorKind);
         AiAgent ai = Assert.IsType<AiAgent>(stored.Ai);
+        Assert.Equal(AiAgentIds.ChatgptUser, ai.Id);
         Assert.Equal("ChatGPT-User", ai.Name);
-        Assert.Equal("OpenAI", ai.Provider);
+        Assert.Equal(AiProviders.Openai, ai.Provider);
+        Assert.Equal("OpenAI", ai.ProviderName);
         Assert.Equal(AiPurposes.UserFetch, ai.Purpose);
         Assert.Equal(AiRuntimes.ProviderCloud, ai.Runtime);
         Assert.True(ai.Declared);
@@ -114,7 +116,9 @@ public class ContractTest
             .Replace("\"provider_cloud\"", "\"future_runtime\"", StringComparison.Ordinal)
             .Replace("\"none\"", "\"future_method\"", StringComparison.Ordinal)
             .Replace("\"not_attempted\"", "\"future_result\"", StringComparison.Ordinal)
-            .Replace("\"ai_bot\"", "\"future_kind\"", StringComparison.Ordinal);
+            .Replace("\"ai_bot\"", "\"future_kind\"", StringComparison.Ordinal)
+            .Replace("\"chatgpt-user\"", "\"future-agent\"", StringComparison.Ordinal)
+            .Replace("\"openai\"", "\"future-provider\"", StringComparison.Ordinal);
         await using TestApi api = await TestApi.RespondAsync(200, body);
         using FingerlyClient fingerly = Client(api);
 
@@ -122,10 +126,38 @@ public class ContractTest
 
         Assert.Equal("future_kind", stored.VisitorKind);
         AiAgent ai = Assert.IsType<AiAgent>(stored.Ai);
+        Assert.Equal("future-agent", ai.Id);
+        Assert.Equal("future-provider", ai.Provider);
         Assert.Equal("future_purpose", ai.Purpose);
         Assert.Equal("future_runtime", ai.Runtime);
         Assert.Equal("future_method", ai.Verification?.Method);
         Assert.Equal("future_result", ai.Verification?.Result);
+    }
+
+    [Fact]
+    public async Task ReadsAnUndeclaredAgentWithoutIdOrProvider()
+    {
+        // An agent that did not name itself carries display text only.
+        const string Body = """
+            {"request_id":"r1","visitor_id":"v1","occurred_at":"2026-01-02T03:04:05Z",
+             "state":"enriched","visitor_kind":"ai_bot",
+             "ai":{"name":"AI agent","provider_name":"Unknown operator","purpose":"agent",
+                   "runtime":"user_device","declared":false,
+                   "verification":{"method":"none","result":"not_attempted"}}}
+            """;
+        await using TestApi api = await TestApi.RespondAsync(200, Body);
+        using FingerlyClient fingerly = Client(api);
+
+        Event stored = await fingerly.Events.GetAsync("r1");
+
+        AiAgent ai = Assert.IsType<AiAgent>(stored.Ai);
+        Assert.False(ai.Declared);
+        Assert.Null(ai.Id);
+        Assert.Null(ai.Provider);
+        Assert.Equal("AI agent", ai.Name);
+        Assert.Equal("Unknown operator", ai.ProviderName);
+        Assert.Equal(AiRuntimes.UserDevice, ai.Runtime);
+        Assert.NotEqual(AiAgentIds.ChatgptAgent, ai.Id);
     }
 
     private static ResponseFixture Named(string name)

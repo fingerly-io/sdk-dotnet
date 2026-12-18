@@ -118,13 +118,15 @@ public class EventsServiceTest
             Level = "high",
             Visitor = "v 1",
             Kind = VisitorKinds.AiBot,
-            AiProvider = "OpenAI",
+            AiProvider = AiProviders.Openai,
+            AiAgent = AiAgentIds.ChatgptAgent,
             AiPurpose = AiPurposes.UserFetch,
         });
 
         string query = api.Requests[0].QueryString;
         Assert.Contains("kind=ai_bot", query, StringComparison.Ordinal);
-        Assert.Contains("ai_provider=OpenAI", query, StringComparison.Ordinal);
+        Assert.Contains("ai_provider=openai", query, StringComparison.Ordinal);
+        Assert.Contains("ai_agent=chatgpt-agent", query, StringComparison.Ordinal);
         Assert.Contains("ai_purpose=user_fetch", query, StringComparison.Ordinal);
         // The window start is sent as UTC, whatever offset it was written in.
         Assert.Contains("from=2026-01-02T01%3A04%3A05.000Z", query, StringComparison.Ordinal);

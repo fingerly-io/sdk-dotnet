@@ -284,6 +284,209 @@ public static class VisitorKinds
 }
 
 /// <summary>
+/// The <see cref="AiAgent.Id"/> values, as the exact strings the API sends.
+/// Also what <see cref="EventListOptions.AiAgent"/> accepts. The API can add
+/// values, so keep a default branch.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Compare these, never <see cref="AiAgent.Name"/>, which is display text and
+/// follows the operator's spelling. An identifier never changes once
+/// published.
+/// </para>
+/// <para>
+/// An identifier names the agent's claim, not a verified identity, so a
+/// decision to let an agent in also checks that
+/// <see cref="AiVerification.Result"/> is
+/// <see cref="AiVerificationResults.Pass"/>:
+/// </para>
+/// <code>
+/// if (ev.Ai?.Id == AiAgentIds.ChatgptAgent
+///     &amp;&amp; ev.Ai.Verification?.Result == AiVerificationResults.Pass)
+/// {
+///     // OpenAI's agent, verified
+/// }
+/// </code>
+/// </remarks>
+public static class AiAgentIds
+{
+    /// <summary>GPTBot, from OpenAI, collecting content to train models.</summary>
+    public const string Gptbot = "gptbot";
+
+    /// <summary>OAI-SearchBot, from OpenAI, indexing for an AI answer or search product.</summary>
+    public const string OaiSearchbot = "oai-searchbot";
+
+    /// <summary>ChatGPT-User, from OpenAI, reading a page a person asked an assistant to read.</summary>
+    public const string ChatgptUser = "chatgpt-user";
+
+    /// <summary>ChatGPT agent, from OpenAI, driving a browser on a person's behalf.</summary>
+    public const string ChatgptAgent = "chatgpt-agent";
+
+    /// <summary>Claude-Agent, from Anthropic, driving a browser on a person's behalf.</summary>
+    public const string ClaudeAgent = "claude-agent";
+
+    /// <summary>Claude-User, from Anthropic, reading a page a person asked an assistant to read.</summary>
+    public const string ClaudeUser = "claude-user";
+
+    /// <summary>Claude-SearchBot, from Anthropic, indexing for an AI answer or search product.</summary>
+    public const string ClaudeSearchbot = "claude-searchbot";
+
+    /// <summary>ClaudeBot, from Anthropic, collecting content to train models.</summary>
+    public const string Claudebot = "claudebot";
+
+    /// <summary>Claude-Web, from Anthropic, collecting content to train models.</summary>
+    public const string ClaudeWeb = "claude-web";
+
+    /// <summary>Anthropic-AI, from Anthropic, collecting content to train models.</summary>
+    public const string AnthropicAi = "anthropic-ai";
+
+    /// <summary>Google-Agent, from Google, driving a browser on a person's behalf.</summary>
+    public const string GoogleAgent = "google-agent";
+
+    /// <summary>Google-NotebookLM, from Google, reading a page a person asked an assistant to read.</summary>
+    public const string GoogleNotebooklm = "google-notebooklm";
+
+    /// <summary>Gemini-Deep-Research, from Google, reading a page a person asked an assistant to read.</summary>
+    public const string GeminiDeepResearch = "gemini-deep-research";
+
+    /// <summary>Google-CloudVertexBot, from Google, indexing for an AI answer or search product.</summary>
+    public const string GoogleCloudvertexbot = "google-cloudvertexbot";
+
+    /// <summary>Perplexity-User, from Perplexity, reading a page a person asked an assistant to read.</summary>
+    public const string PerplexityUser = "perplexity-user";
+
+    /// <summary>PerplexityBot, from Perplexity, indexing for an AI answer or search product.</summary>
+    public const string Perplexitybot = "perplexitybot";
+
+    /// <summary>Meta-ExternalFetcher, from Meta, reading a page a person asked an assistant to read.</summary>
+    public const string MetaExternalfetcher = "meta-externalfetcher";
+
+    /// <summary>Meta-ExternalAgent, from Meta, collecting content to train models.</summary>
+    public const string MetaExternalagent = "meta-externalagent";
+
+    /// <summary>Meta-WebIndexer, from Meta, indexing for an AI answer or search product.</summary>
+    public const string MetaWebindexer = "meta-webindexer";
+
+    /// <summary>Amzn-User, from Amazon, reading a page a person asked an assistant to read.</summary>
+    public const string AmznUser = "amzn-user";
+
+    /// <summary>Amzn-SearchBot, from Amazon, indexing for an AI answer or search product.</summary>
+    public const string AmznSearchbot = "amzn-searchbot";
+
+    /// <summary>Amazonbot, from Amazon, collecting content to train models.</summary>
+    public const string Amazonbot = "amazonbot";
+
+    /// <summary>MistralAI-User, from Mistral AI, reading a page a person asked an assistant to read.</summary>
+    public const string MistralaiUser = "mistralai-user";
+
+    /// <summary>DuckAssistBot, from DuckDuckGo, indexing for an AI answer or search product.</summary>
+    public const string Duckassistbot = "duckassistbot";
+
+    /// <summary>Bytespider, from ByteDance, collecting content to train models.</summary>
+    public const string Bytespider = "bytespider";
+
+    /// <summary>CCBot, from Common Crawl, collecting content to train models.</summary>
+    public const string Ccbot = "ccbot";
+
+    /// <summary>YouBot, from You.com, indexing for an AI answer or search product.</summary>
+    public const string Youbot = "youbot";
+
+    /// <summary>Diffbot, from Diffbot, collecting content to train models.</summary>
+    public const string Diffbot = "diffbot";
+
+    /// <summary>Cohere-AI, from Cohere, collecting content to train models.</summary>
+    public const string CohereAi = "cohere-ai";
+
+    /// <summary>Timpibot, from Timpi, collecting content to train models.</summary>
+    public const string Timpibot = "timpibot";
+
+    /// <summary>Omgili, from Webz.io, collecting content to train models.</summary>
+    public const string Omgili = "omgili";
+
+    /// <summary>ImagesiftBot, from ImageSift, collecting content to train models.</summary>
+    public const string Imagesiftbot = "imagesiftbot";
+
+    /// <summary>AI2Bot, from the Allen Institute for AI, collecting content to train models.</summary>
+    public const string Ai2bot = "ai2bot";
+
+    /// <summary>
+    /// Browserbase, a cloud browser platform driving a browser on a person's
+    /// behalf. It names the platform, not the agent that drives it.
+    /// </summary>
+    public const string Browserbase = "browserbase";
+}
+
+/// <summary>
+/// The <see cref="AiAgent.Provider"/> values, the companies that operate the
+/// agents in <see cref="AiAgentIds"/>, as the exact strings the API sends.
+/// Also what <see cref="EventListOptions.AiProvider"/> accepts. The API can
+/// add values, so keep a default branch.
+/// </summary>
+/// <remarks>
+/// Compare these, never <see cref="AiAgent.ProviderName"/>, which is display
+/// text.
+/// <code>
+/// bool licensed = ev.Ai?.Provider is AiProviders.Openai or AiProviders.Anthropic;
+/// </code>
+/// </remarks>
+public static class AiProviders
+{
+    /// <summary>OpenAI.</summary>
+    public const string Openai = "openai";
+
+    /// <summary>Anthropic.</summary>
+    public const string Anthropic = "anthropic";
+
+    /// <summary>Google.</summary>
+    public const string Google = "google";
+
+    /// <summary>Perplexity.</summary>
+    public const string Perplexity = "perplexity";
+
+    /// <summary>Meta.</summary>
+    public const string Meta = "meta";
+
+    /// <summary>Amazon.</summary>
+    public const string Amazon = "amazon";
+
+    /// <summary>Mistral AI.</summary>
+    public const string MistralAi = "mistral-ai";
+
+    /// <summary>DuckDuckGo.</summary>
+    public const string Duckduckgo = "duckduckgo";
+
+    /// <summary>ByteDance.</summary>
+    public const string Bytedance = "bytedance";
+
+    /// <summary>Common Crawl.</summary>
+    public const string CommonCrawl = "common-crawl";
+
+    /// <summary>You.com.</summary>
+    public const string YouCom = "you-com";
+
+    /// <summary>Diffbot.</summary>
+    public const string Diffbot = "diffbot";
+
+    /// <summary>Cohere.</summary>
+    public const string Cohere = "cohere";
+
+    /// <summary>Timpi.</summary>
+    public const string Timpi = "timpi";
+
+    /// <summary>Webz.io.</summary>
+    public const string WebzIo = "webz-io";
+
+    /// <summary>ImageSift.</summary>
+    public const string Imagesift = "imagesift";
+
+    /// <summary>The Allen Institute for AI.</summary>
+    public const string AllenInstituteForAi = "allen-institute-for-ai";
+
+    /// <summary>Browserbase.</summary>
+    public const string Browserbase = "browserbase";
+}
+
+/// <summary>
 /// The <see cref="AiAgent.Purpose"/> values, as the exact strings the API
 /// sends. The API can add values, so keep a default branch.
 /// </summary>
