@@ -414,6 +414,12 @@ public static class AiAgentIds
     /// behalf. It names the platform, not the agent that drives it.
     /// </summary>
     public const string Browserbase = "browserbase";
+
+    /// <summary>
+    /// Anchor Browser, a cloud browser platform driving a browser on a
+    /// person's behalf. It names the platform, not the agent that drives it.
+    /// </summary>
+    public const string AnchorBrowser = "anchor-browser";
 }
 
 /// <summary>
@@ -484,6 +490,9 @@ public static class AiProviders
 
     /// <summary>Browserbase.</summary>
     public const string Browserbase = "browserbase";
+
+    /// <summary>Anchor Browser.</summary>
+    public const string AnchorBrowser = "anchor-browser";
 }
 
 /// <summary>

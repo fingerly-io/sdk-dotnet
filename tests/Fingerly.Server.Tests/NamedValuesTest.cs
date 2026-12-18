@@ -145,13 +145,14 @@ public class NamedValuesTest
         "meta-externalfetcher", "meta-externalagent", "meta-webindexer", "amzn-user", "amzn-searchbot",
         "amazonbot", "mistralai-user", "duckassistbot", "bytespider", "ccbot", "youbot", "diffbot",
         "cohere-ai", "timpibot", "omgili", "imagesiftbot", "ai2bot", "browserbase",
+        "anchor-browser",
     };
 
     private static readonly string[] ProviderIds =
     {
         "openai", "anthropic", "google", "perplexity", "meta", "amazon", "mistral-ai", "duckduckgo",
         "bytedance", "common-crawl", "you-com", "diffbot", "cohere", "timpi", "webz-io", "imagesift",
-        "allen-institute-for-ai", "browserbase",
+        "allen-institute-for-ai", "browserbase", "anchor-browser",
     };
 
     private static string[] ContractEnum(string schema, string property)
@@ -169,8 +170,8 @@ public class NamedValuesTest
     [Fact]
     public void AiIdentifiersMatchTheContract()
     {
-        Assert.Equal(34, AgentIds.Length);
-        Assert.Equal(18, ProviderIds.Length);
+        Assert.Equal(35, AgentIds.Length);
+        Assert.Equal(19, ProviderIds.Length);
         Assert.Equal(AgentIds, ContractEnum("AIAgentOut", "id"));
         Assert.Equal(ProviderIds, ContractEnum("AIAgentOut", "provider"));
         Assert.Equal(AgentIds, EventsQueryEnum("ai_agent"));
