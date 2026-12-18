@@ -149,8 +149,13 @@ EventPage page = await fingerly.Events.ListAsync(
 not send it.
 
 `Event.Ai` is set only when `Event.VisitorKind` is `VisitorKinds.AiBot`, and
-null otherwise: an `AiAgent` with the agent's `Name`, `Provider`, `Purpose`,
-`Runtime`, `Declared` and `Verification`. The agent is named by a Web Bot Auth
+null otherwise: an `AiAgent` with the agent's `Id`, `Name`, `Provider`,
+`ProviderName`, `Purpose`, `Runtime`, `Declared` and `Verification`. `Id`
+(such as `chatgpt-agent`) and `Provider` (such as `openai`) are fixed
+identifiers, the values code compares with `AiAgentIds` and `AiProviders`;
+`Name` (`ChatGPT agent`) and `ProviderName` (`OpenAI`) are display text and can
+change. `Id` and `Provider` are present when `Declared` is true and null
+otherwise. The agent is named by a Web Bot Auth
 signature when the request carried one, otherwise by its user agent.
 `Verification` says how far that was checked:
 `AiVerificationMethods.Signature` (the operator's published key signed the
@@ -159,14 +164,30 @@ operator's published ranges), with result `AiVerificationResults.Pass`,
 `AiVerificationResults.Fail` (the name was borrowed), or
 `AiVerificationResults.NotAttempted` with method `AiVerificationMethods.None`
 (the operator publishes nothing to check against, or it could not be checked;
-the name is then only the client's claim). Only clients that run the Fingerly
-SDK produce events, so crawlers that do not run JavaScript never appear. `EventListOptions`
-filters on `Kind`, `AiProvider` (exact and case-sensitive, such as `OpenAI`)
-and `AiPurpose`.
+the name is then only the client's claim). `Id` names that claim, so a
+decision about one agent also checks the result:
+
+```csharp
+if (ev.Ai?.Id == AiAgentIds.ChatgptAgent
+    && ev.Ai.Verification?.Result == AiVerificationResults.Pass)
+{
+    // OpenAI's agent, verified
+}
+```
+
+Only clients that run the Fingerly SDK produce events, so crawlers that do not
+run JavaScript never appear. `EventListOptions` filters on `Kind`, `AiAgent`
+(an agent identifier, see `AiAgentIds`), `AiProvider` (a provider identifier,
+see `AiProviders`) and `AiPurpose`. The server rejects an identifier it does
+not know.
 
 ```csharp
 EventPage fetches = await fingerly.Events.ListAsync(
     new EventListOptions { Kind = VisitorKinds.AiBot, AiPurpose = AiPurposes.UserFetch },
+    cancellationToken);
+
+EventPage agentVisits = await fingerly.Events.ListAsync(
+    new EventListOptions { AiAgent = AiAgentIds.ChatgptAgent },
     cancellationToken);
 ```
 
@@ -238,6 +259,7 @@ they never collide with the properties they describe (or with
 | `EventStates`, `Environments`, `Platforms`, `SdkPlatforms` | `Event.State`, `Event.Environment`, `Event.Platform`, `Event.SdkPlatform` |
 | `Browsers`, `OperatingSystems` | `Event.Agent`, `Event.Os`. `Agent` names apps, crawlers, AI agents and tools too, so keep a default branch |
 | `AnonymityNetworks`, `DeviceKinds`, `VisitorKinds` | `Event.AnonymityNetwork`, `Event.DeviceKind`, `Event.VisitorKind` and `EventListOptions.Kind`, and `AgentAnswer.VisitorKind` (only there `VisitorKinds.Unknown`) |
+| `AiAgentIds`, `AiProviders` | `AiAgent.Id` and `EventListOptions.AiAgent`, `AiAgent.Provider` and `EventListOptions.AiProvider`. Compare these, never `AiAgent.Name` or `AiAgent.ProviderName` |
 | `AiPurposes`, `AiRuntimes` | `AiAgent.Purpose` (and `EventListOptions.AiPurpose`), `AiAgent.Runtime` |
 | `AiVerificationMethods`, `AiVerificationResults` | `AiVerification.Method`, `AiVerification.Result` |
 | `AttestationStates`, `AttestationStatuses`, `AttestSkippedReasons` | the archived document's `attestation.state`, `attestation.status` and `attestation.attest_skipped` |
