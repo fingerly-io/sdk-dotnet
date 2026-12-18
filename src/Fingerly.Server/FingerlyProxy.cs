@@ -65,7 +65,7 @@ public sealed class FingerlyProxy : IDisposable
     };
 
     /// <summary>
-    /// Web Bot Auth headers an AI agent's browser signs the request with, forwarded when
+    /// The <c>Signature</c>, <c>Signature-Input</c> and <c>Signature-Agent</c> headers, forwarded when
     /// header-safe, non-blank and at most <see cref="MaxSignatureHeaderBytes"/>. The API
     /// ignores a longer one, so it is dropped here rather than refused.
     /// </summary>
@@ -76,7 +76,7 @@ public sealed class FingerlyProxy : IDisposable
         "Signature-Agent",
     };
 
-    /// <summary>The longest Web Bot Auth header value forwarded, in bytes.</summary>
+    /// <summary>The longest signature header value forwarded, in bytes.</summary>
     private const int MaxSignatureHeaderBytes = 4096;
 
     /// <summary>Statuses that must not carry a body.</summary>

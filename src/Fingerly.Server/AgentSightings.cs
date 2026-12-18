@@ -28,7 +28,8 @@ namespace Fingerly;
 /// <para>
 /// Sent per request: the <c>User-Agent</c>, the address from
 /// <see cref="AgentSightingsOptions.ClientIp"/>, the <c>Host</c>, the method,
-/// the three Web Bot Auth headers when present, and a count. Never sent: the
+/// the <c>Signature</c>, <c>Signature-Input</c> and <c>Signature-Agent</c>
+/// headers when present, and a count. Never sent: the
 /// path, the query string, cookies, <c>Authorization</c>, other headers, the
 /// body or the response.
 /// </para>
@@ -252,8 +253,9 @@ public sealed class AgentSightings : IDisposable
     /// <remarks>
     /// In memory only; it never waits on the network and never throws. Treat
     /// <see cref="AgentAnswer.Unknown"/> as "serve as usual": it is the
-    /// answer for a request never reported, one whose answer expired, a signed
-    /// request (checked every time), and every request while reporting fails.
+    /// answer for a request never reported, one whose answer expired, a
+    /// request carrying <c>Signature</c> and <c>Signature-Input</c>, and every
+    /// request while reporting fails.
     /// </remarks>
     /// <param name="request">The request, with its headers and <see cref="ProxyRequest.RemoteAddress"/>.</param>
     /// <returns>The remembered answer, or <see cref="AgentAnswer.Unknown"/>.</returns>

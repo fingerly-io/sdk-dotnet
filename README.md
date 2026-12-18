@@ -155,16 +155,14 @@ null otherwise: an `AiAgent` with the agent's `Id`, `Name`, `Provider`,
 identifiers, the values code compares with `AiAgentIds` and `AiProviders`;
 `Name` (`ChatGPT agent`) and `ProviderName` (`OpenAI`) are display text and can
 change. `Id` and `Provider` are present when `Declared` is true and null
-otherwise. The agent is named by a Web Bot Auth
-signature when the request carried one, otherwise by its user agent.
-`Verification` says how far that was checked:
-`AiVerificationMethods.Signature` (the operator's published key signed the
-request) or `AiVerificationMethods.IpList` (the address is inside the
-operator's published ranges), with result `AiVerificationResults.Pass`,
-`AiVerificationResults.Fail` (the name was borrowed), or
+otherwise. `Verification.Result` is `AiVerificationResults.Pass` (confirmed
+to come from the operator it names), `AiVerificationResults.Fail` (the name is
+borrowed: the request did not come from that operator) or
 `AiVerificationResults.NotAttempted` with method `AiVerificationMethods.None`
-(the operator publishes nothing to check against, or it could not be checked;
-the name is then only the client's claim). `Id` names that claim, so a
+(it could not be confirmed; the name is only the client's claim).
+`Verification.Method` names which check confirmed it, such as
+`AiVerificationMethods.Signature` or `AiVerificationMethods.IpList`. `Id`
+names the agent the request claims to be, so a
 decision about one agent also checks the result:
 
 ```csharp
@@ -550,7 +548,7 @@ const fingerly = await load({ apiKey: 'fly_pk_…', endpoints: '/k7x2qm4a' })
 | Public key | On every request the caller's `X-API-Key` must be a public key, `fly_pk_…`, from the same environment as the proxy key. Anything else (no header, another environment, a secret `fly_sk_` key) gets `401` as `text/plain; charset=utf-8` with `Cache-Control: no-store`, and nothing is forwarded. Upstream receives `X-Fingerly-Proxy-Key` plus that public key as `X-API-Key`; a secret key is never sent. |
 | Origin | A request without either `Origin` or a validated native `X-Fingerly-SDK-Platform` header (listed below) is rejected locally with `400` (`missing_origin`), and `X-Fingerly-Origin` is never synthesized from `Host`, `Referer` or the request URL. Only one channel goes upstream: when `Origin` is present it is sent as `X-Fingerly-Origin` and the platform header is dropped, as the API's direct path treats such a request as a browser one. |
 | Body size | Bodies over 1 MiB get `413`, enforced while reading rather than after buffering. |
-| Forwarded upstream | All incoming `X-Fingerly-*`, `Cookie`, `Authorization` and trace-context headers are stripped, restoring only a validated `X-Fingerly-SDK-Platform` (for a request without `Origin`) alongside `X-Fingerly-Host`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*` and the Web Bot Auth `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes). |
+| Forwarded upstream | All incoming `X-Fingerly-*`, `Cookie`, `Authorization` and trace-context headers are stripped, restoring only a validated `X-Fingerly-SDK-Platform` (for a request without `Origin`) alongside `X-Fingerly-Host`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*` and `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes). |
 | Proxy identity | The proxy reports itself upstream as `dotnet/0.7.0`, which the dashboard shows per proxy. |
 | Relayed back | Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After`, with `Cache-Control: no-store` added. |
 | Upstream timeout | `504` ("Gateway timeout") if the upstream did not answer within `Timeout` (5 seconds by default). |
@@ -659,13 +657,13 @@ answer has expired, it returns `AgentAnswer.Unknown` (`IsUnknown` is true, and
 its `VisitorKind` is empty, so it matches none of `VisitorKinds`): serve the
 request as usual. `VisitorKind` is never null, so it can be read without a
 check; `Agent` and `Ai` are null when the server named no agent.
-A signed request is checked on every report, so its answer is never
-remembered. Neither is the answer for a request the server could not use
+A request carrying `Signature` and `Signature-Input` is never remembered.
+Neither is the answer for a request the server could not use
 (`VisitorKinds.Unknown`, ttl 0), so that request stays `AgentAnswer.Unknown`
-while the rest of its batch is answered as usual. `answer.Ai.Verification` says how far the agent's name was
-checked: a `Pass` means the operator's key or published ranges confirmed it, a
-`Fail` means the name was borrowed, and `NotAttempted` leaves it the client's
-claim.
+while the rest of its batch is answered as usual. `answer.Ai.Verification` says whether the agent's name was
+confirmed: a `Pass` means it comes from the operator it names, a `Fail` means
+the name is borrowed, and `NotAttempted` means it could not be confirmed, so
+the name is only the client's claim.
 
 What happens behind it:
 

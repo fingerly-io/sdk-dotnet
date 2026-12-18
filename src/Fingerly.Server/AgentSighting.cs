@@ -148,8 +148,8 @@ public sealed class AgentAnswer
 
     /// <summary>
     /// The seconds this answer may be reused for the same user agent, address
-    /// and <c>Signature-Agent</c>; 0 for a signed request, which is checked
-    /// every time.
+    /// and <c>Signature-Agent</c>; 0 for a request carrying <c>Signature</c>
+    /// and <c>Signature-Input</c>.
     /// </summary>
     [JsonPropertyName("ttl")]
     public long Ttl { get; init; }
@@ -177,8 +177,8 @@ public sealed class AgentAnswer
 
     /// <summary>
     /// Present when <see cref="VisitorKind"/> is <see cref="VisitorKinds.AiBot"/>:
-    /// who operates the agent, what its traffic is for, and how far its claim
-    /// was checked.
+    /// who operates the agent, what its traffic is for, and whether its claim
+    /// was confirmed.
     /// </summary>
     [JsonPropertyName("ai")]
     public AiAgent? Ai { get; init; }

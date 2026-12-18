@@ -85,18 +85,14 @@ public sealed class EventTrigger
 /// <see cref="VisitorKinds.AiBot"/>.
 /// </summary>
 /// <remarks>
-/// The agent is named by a Web Bot Auth signature when the request carried
-/// one, otherwise by its user agent. <see cref="Verification"/> says how far
-/// that was checked: <see cref="AiVerificationMethods.Signature"/> (the
-/// operator's published key signed the request) or
-/// <see cref="AiVerificationMethods.IpList"/> (the address is inside the
-/// operator's published ranges), with result
-/// <see cref="AiVerificationResults.Pass"/>,
-/// <see cref="AiVerificationResults.Fail"/> (the name was borrowed), or
+/// The <see cref="Verification"/> result is
+/// <see cref="AiVerificationResults.Pass"/> (confirmed to come from the
+/// operator it names), <see cref="AiVerificationResults.Fail"/> (the name is
+/// borrowed: the request did not come from that operator) or
 /// <see cref="AiVerificationResults.NotAttempted"/> with method
-/// <see cref="AiVerificationMethods.None"/> (the operator publishes nothing to
-/// check against, or it could not be checked; the name is then only the
-/// client's claim). Code compares <see cref="Id"/> and <see cref="Provider"/>
+/// <see cref="AiVerificationMethods.None"/> (it could not be confirmed; the
+/// name is only the client's claim). The method names which check confirmed
+/// it. Code compares <see cref="Id"/> and <see cref="Provider"/>
 /// with <see cref="AiAgentIds"/> and <see cref="AiProviders"/>, never
 /// <see cref="Name"/>, <see cref="ProviderName"/> or <see cref="Event.Agent"/>.
 /// <see cref="Id"/>, <see cref="Provider"/>, <see cref="Purpose"/>,
@@ -157,11 +153,11 @@ public sealed class AiAgent
     [JsonPropertyName("runtime")]
     public string? Runtime { get; init; }
 
-    /// <summary>True when the agent named itself, in its user agent or a signature.</summary>
+    /// <summary>True when the agent named itself.</summary>
     [JsonPropertyName("declared")]
     public bool Declared { get; init; }
 
-    /// <summary>How the agent's claimed identity was checked, and what that found.</summary>
+    /// <summary>Whether the agent's claimed identity was confirmed, and by which check.</summary>
     [JsonPropertyName("verification")]
     public AiVerification? Verification { get; init; }
 
@@ -170,7 +166,7 @@ public sealed class AiAgent
         "AiAgent[id=" + Id + ", name=" + Name + ", provider=" + Provider + ", purpose=" + Purpose + "]";
 }
 
-/// <summary>How an <see cref="AiAgent"/>'s claimed identity was checked, and what that found.</summary>
+/// <summary>Whether an <see cref="AiAgent"/>'s claimed identity was confirmed, and by which check.</summary>
 public sealed class AiVerification
 {
     /// <summary>
@@ -332,9 +328,8 @@ public sealed class Event
     /// <summary>
     /// The AI agent behind the event, present only when
     /// <see cref="VisitorKind"/> is <see cref="VisitorKinds.AiBot"/> and
-    /// <see langword="null"/> otherwise. The agent is named by a Web Bot Auth
-    /// signature when the request carried one, otherwise by its user agent;
-    /// see <see cref="AiAgent.Verification"/> for how far that was checked.
+    /// <see langword="null"/> otherwise; see <see cref="AiAgent.Verification"/>
+    /// for whether its name was confirmed.
     /// </summary>
     [JsonPropertyName("ai")]
     public AiAgent? Ai { get; init; }

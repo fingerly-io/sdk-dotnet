@@ -198,7 +198,7 @@ public static class Signals
     /// <summary>Detector: a client that says it is not a browser, or a known bad crawler.</summary>
     public const string BadBot = "bad_bot";
 
-    /// <summary>Detector: a client that names a known AI agent and arrives from outside the addresses that agent's operator publishes.</summary>
+    /// <summary>Detector: a client that names a known AI agent whose operator does not stand behind the request.</summary>
     public const string AiSpoofed = "ai_spoofed";
 
     /// <summary>Detector: a browser report without <c>Sec-Fetch-*</c> headers from a browser that always sends them.</summary>

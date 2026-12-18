@@ -527,16 +527,16 @@ public static class AiRuntimes
 /// </summary>
 public static class AiVerificationMethods
 {
-    /// <summary>A signed request.</summary>
+    /// <summary>The <c>signature</c> check confirmed it.</summary>
     public const string Signature = "signature";
 
-    /// <summary>The operator's published address ranges.</summary>
+    /// <summary>The <c>ip_list</c> check confirmed it.</summary>
     public const string IpList = "ip_list";
 
-    /// <summary>A reverse lookup confirmed forward.</summary>
+    /// <summary>The <c>reverse_dns</c> check confirmed it.</summary>
     public const string ReverseDns = "reverse_dns";
 
-    /// <summary>No check was made.</summary>
+    /// <summary>It could not be confirmed.</summary>
     public const string None = "none";
 }
 
@@ -546,13 +546,13 @@ public static class AiVerificationMethods
 /// </summary>
 public static class AiVerificationResults
 {
-    /// <summary>The claim held.</summary>
+    /// <summary>Confirmed to come from the operator it names.</summary>
     public const string Pass = "pass";
 
-    /// <summary>The claim was checked and did not hold.</summary>
+    /// <summary>The name is borrowed: the request did not come from that operator.</summary>
     public const string Fail = "fail";
 
-    /// <summary>No check was made.</summary>
+    /// <summary>It could not be confirmed; the name is only the client's claim.</summary>
     public const string NotAttempted = "not_attempted";
 }
 

@@ -46,14 +46,14 @@
 
 - `Event.Ai` (`AiAgent`, with `AiVerification`) describes the AI agent behind
   an event whose `VisitorKind` is `ai_bot`: its name, operator, purpose,
-  runtime, whether it named itself, and how far that name was checked. New
+  runtime, whether it named itself, and whether that name was confirmed. New
   named values: `AiPurposes`, `AiRuntimes`, `AiVerificationMethods` and
   `AiVerificationResults`.
 - `EventListOptions` filters the list by `Kind`, `AiProvider` and `AiPurpose`.
 - `Signals.AiSpoofed` and `Signals.IdentityObfuscated` name the two new
   signals; `Signals.VpnTimezone` is gone, as the server no longer sends it.
-- The proxy forwards the Web Bot Auth headers (`Signature`, `Signature-Input`
-  and `Signature-Agent`) when they are header-safe and at most 4096 bytes.
+- The proxy forwards the `Signature`, `Signature-Input` and
+  `Signature-Agent` headers when they are header-safe and at most 4096 bytes.
 - `fingerly.Agents.ReportSightingsAsync` reports up to 200 requests your
   server served and answers what sent each one, so AI crawlers that never run
   a page's JavaScript are seen. `FingerlyApiException.RateLimitScope` (see
