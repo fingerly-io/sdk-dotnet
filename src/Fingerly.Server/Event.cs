@@ -6,7 +6,12 @@ using System.Text.Json.Serialization;
 
 namespace Fingerly;
 
-/// <summary>One signal group that contributed to an event's suspect score.</summary>
+/// <summary>One signal that contributed to an event's suspect score, with the group it was scored under.</summary>
+/// <remarks>
+/// An event carries one trigger per signal, so two signals of one group are
+/// two triggers. Compare <see cref="Group"/> to ask about a group, such as
+/// <see cref="Signals.Vpn"/>, and <see cref="Signal"/> to ask about one signal.
+/// </remarks>
 public sealed class EventTrigger
 {
     /// <summary>Hardware attestation failed cryptographic, chain, replay or ownership verification.</summary>
@@ -64,11 +69,24 @@ public sealed class EventTrigger
         SignalSecondaryUserProfile,
     };
 
-    /// <summary>The signal group, such as <c>vpn</c>, <c>tampering</c> or <c>attestation_failed</c>. The individual detectors are in the archived document's <c>risk.triggers</c>. See <see cref="Signals"/>.</summary>
+    /// <summary>
+    /// The signal, such as <c>vpn_public</c>, <c>tampering</c> or
+    /// <c>attestation_failed</c>; <see cref="Group"/> is its group. Some
+    /// names are both a signal and a group, such as <c>device_farm</c>. See
+    /// <see cref="Signals"/>.
+    /// </summary>
     [JsonPropertyName("signal")]
     public string? Signal { get; init; }
 
-    /// <summary>The group's combined weight in this score.</summary>
+    /// <summary>
+    /// The group the signal was scored under, such as <c>vpn</c>, or
+    /// <see langword="null"/> when the server did not send it. See
+    /// <see cref="Signals"/>.
+    /// </summary>
+    [JsonPropertyName("group")]
+    public string? Group { get; init; }
+
+    /// <summary>The signal's weight in this score.</summary>
     [JsonPropertyName("weight")]
     public int Weight { get; init; }
 
@@ -77,7 +95,8 @@ public sealed class EventTrigger
     public string? Confidence { get; init; }
 
     /// <inheritdoc/>
-    public override string ToString() => "EventTrigger[" + Signal + "=" + Weight + "]";
+    public override string ToString() =>
+        "EventTrigger[" + (Group is null ? string.Empty : Group + "/") + Signal + "=" + Weight + "]";
 }
 
 /// <summary>
@@ -350,8 +369,8 @@ public sealed class Event
     public string? SuspectLevel { get; init; }
 
     /// <summary>
-    /// The signal groups behind the score. Never null; an event about which
-    /// nothing fired carries an empty list.
+    /// The signals behind the score, one per signal. Never null; an event
+    /// about which nothing fired carries an empty list.
     /// </summary>
     [JsonPropertyName("triggers")]
     public IReadOnlyList<EventTrigger> Triggers
@@ -359,6 +378,28 @@ public sealed class Event
         get => _triggers ?? Array.Empty<EventTrigger>();
         init => _triggers = Json.WithoutNulls(value);
     }
+
+    /// <summary>
+    /// What each signal group concluded on this event, or
+    /// <see langword="null"/> when the event was not scored or the server did
+    /// not send it.
+    /// </summary>
+    [JsonPropertyName("checks")]
+    public Checks? Checks { get; init; }
+
+    /// <summary>
+    /// When this visitor was first and last seen in the project, or
+    /// <see langword="null"/> when unknown.
+    /// </summary>
+    [JsonPropertyName("visitor")]
+    public VisitorTimes? Visitor { get; init; }
+
+    /// <summary>
+    /// Identification counts for this visitor and this address over three
+    /// trailing windows, or <see langword="null"/> when unknown.
+    /// </summary>
+    [JsonPropertyName("velocity")]
+    public Velocity? Velocity { get; init; }
 
     /// <summary>Whether the full submission was archived.</summary>
     [JsonPropertyName("has_document")]

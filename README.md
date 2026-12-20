@@ -35,8 +35,8 @@ scores how suspicious it is.
 2. **Install.**
 
    ```sh
-   dotnet add package Fingerly.Server --version 0.7.0
-   dotnet add package Fingerly.Server.AspNetCore --version 0.7.0   # for the proxy and DI
+   dotnet add package Fingerly.Server --version 0.9.0
+   dotnet add package Fingerly.Server.AspNetCore --version 0.9.0   # for the proxy and DI
    ```
 
 3. **Read an event.**
@@ -192,6 +192,46 @@ EventPage agentVisits = await fingerly.Events.ListAsync(
 `Raw` keeps the response body exactly as it arrived, so a field the API adds
 later is reachable without an SDK upgrade.
 
+### Checks, visitor times and velocity
+
+`Event.Checks` says what each signal group concluded, one `Check` per group:
+`Result` is `CheckResults.Found`, `CheckResults.NotFound` or
+`CheckResults.NotChecked`. Not found means checked and not found, not proven
+absent. `Confidence` comes with found, `Partial` (some of the group's checks
+could not run) with not found, and `Reason` with not checked, such as
+`CheckReasons.NoHistory` or `CheckReasons.NotSupported`. `Checks` has a
+property per group, such as `Vpn` or `Tor`; a group the server did not report
+is null, and `Checks` itself is null on an unscored event. A group added after
+this SDK was released is read into `Checks.Other`, keyed by its name.
+
+```csharp
+if (ev.Checks?.Vpn?.Result == CheckResults.Found)
+{
+    // Arrived over a VPN; ev.Checks.Vpn.Confidence says how sure.
+}
+else if (ev.Checks?.Vpn?.Result == CheckResults.NotChecked)
+{
+    // Unknown, not clean: ev.Checks.Vpn.Reason says why.
+}
+```
+
+`Event.Visitor` holds `FirstSeenAt` and `LastSeenAt` (null for a new visitor)
+for the visitor in this project. `Event.Velocity` counts identifications over
+the last five minutes, hour and day (`Minutes5`, `Hours1`, `Hours24`): `Events`
+for this visitor and `IpEvents` for this address. `Hours1` and `Hours24` of
+those two are bucketed: they cover at least their window and up to five minutes
+or an hour more. Two more windows of the same shape count what the visitor came
+from, this request included, and are exact to the minute: `DistinctNetworks`
+counts distinct networks (an IPv4 /24 or an IPv6 /40), capped at 48, meaning 48
+or more, and can rarely be one low; `DistinctCountries` counts distinct
+countries, capped at 16, meaning 16 or more. A visitor on both IPv4 and IPv6, or
+behind a relay that rotates addresses, counts each network it used. Each window
+is null when unknown.
+
+Each `EventTrigger` is one signal: `Signal` is the signal, such as
+`Signals.VpnPublic`, and `Group` is the group it was scored under, such as
+`Signals.Vpn`. Compare `Group` to ask about a group.
+
 ### Unscored events
 
 `Event.SuspectScore` is `int?`, null when the request was not scored. Never
@@ -251,9 +291,10 @@ they never collide with the properties they describe (or with
 
 | Constants | Values of |
 | --- | --- |
-| `Signals` | `EventTrigger.Signal` (signal groups, such as `Signals.Vpn`) and the archived document's `risk.triggers[].signal` (detectors, such as `Signals.VpnPublic`) |
+| `Signals` | `EventTrigger.Signal` (signals, such as `Signals.VpnPublic`), `EventTrigger.Group` (signal groups, such as `Signals.Vpn`) and the archived document's `risk.triggers[].signal` |
 | `SuspectLevels` | `Event.SuspectLevel` and `EventListOptions.Level` |
-| `Confidences` | `EventTrigger.Confidence` |
+| `Confidences` | `EventTrigger.Confidence` and `Check.Confidence` |
+| `CheckResults`, `CheckReasons` | `Check.Result`, `Check.Reason`. The server can add reasons, so keep a default branch |
 | `EventStates`, `Environments`, `Platforms`, `SdkPlatforms` | `Event.State`, `Event.Environment`, `Event.Platform`, `Event.SdkPlatform` |
 | `Browsers`, `OperatingSystems` | `Event.Agent`, `Event.Os`. `Agent` names apps, crawlers, AI agents and tools too, so keep a default branch |
 | `AnonymityNetworks`, `DeviceKinds`, `VisitorKinds` | `Event.AnonymityNetwork`, `Event.DeviceKind`, `Event.VisitorKind` and `EventListOptions.Kind`, and `AgentAnswer.VisitorKind` (only there `VisitorKinds.Unknown`) |
@@ -269,7 +310,7 @@ they never collide with the properties they describe (or with
 | `BillingStatuses` | `previous_status` and `current_status` in a `billing.status_changed` webhook |
 
 ```csharp
-bool suppressed = ev.Triggers.Any(t => t.Signal == Signals.FingerprintSuppressed);
+bool overVpn = ev.Triggers.Any(t => t.Group == Signals.Vpn);
 ```
 
 `EventTrigger.V3Signals` groups the `v: 3` anti-spoofing and integrity
@@ -549,7 +590,7 @@ const fingerly = await load({ apiKey: 'fly_pk_…', endpoints: '/k7x2qm4a' })
 | Origin | A request without either `Origin` or a validated native `X-Fingerly-SDK-Platform` header (listed below) is rejected locally with `400` (`missing_origin`), and `X-Fingerly-Origin` is never synthesized from `Host`, `Referer` or the request URL. Only one channel goes upstream: when `Origin` is present it is sent as `X-Fingerly-Origin` and the platform header is dropped, as the API's direct path treats such a request as a browser one. |
 | Body size | Bodies over 1 MiB get `413`, enforced while reading rather than after buffering. |
 | Forwarded upstream | All incoming `X-Fingerly-*`, `Cookie`, `Authorization` and trace-context headers are stripped, restoring only a validated `X-Fingerly-SDK-Platform` (for a request without `Origin`) alongside `X-Fingerly-Host`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*` and `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes). |
-| Proxy identity | The proxy reports itself upstream as `dotnet/0.7.0`, which the dashboard shows per proxy. |
+| Proxy identity | The proxy reports itself upstream as `dotnet/0.9.0`, which the dashboard shows per proxy. |
 | Relayed back | Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After`, with `Cache-Control: no-store` added. |
 | Upstream timeout | `504` ("Gateway timeout") if the upstream did not answer within `Timeout` (5 seconds by default). |
 | Other upstream failures | `502` ("Bad gateway") for anything else: refused, reset, truncated, larger than 4 MiB, undecodable, a redirect (never followed), or a status outside 200 to 599. |
@@ -775,7 +816,8 @@ check step. Never put production secrets in fixtures.
 
 `FingerlyClient` holds the options; `EventsService` owns the reads and the list
 filters, and `Event`, `EventPage` and `EventListOptions` are what they speak
-in; it also verifies and consumes events, with `VerifyOptions`,
+in, with `Checks.cs` holding `Checks`, `Check`, `VisitorTimes`, `Velocity`
+and `VelocityWindow`; it also verifies and consumes events, with `VerifyOptions`,
 `VerifyResult`, `VerifyReasons` and `ConsumeResult`. `Signals` and
 `NamedValues.cs` hold the named string values. `DeviceCheckService` spends held DeviceCheck tokens, with
 `DeviceCheckBits`, `DeviceCheckWrite` and `DeviceCheckWriteResult`. `Webhooks` verifies signatures. `FingerlyProxy` holds every proxy decision,

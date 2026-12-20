@@ -94,6 +94,8 @@ public class NamedValuesTest
     {
         AssertConstants(typeof(SuspectLevels), "low", "medium", "high");
         AssertConstants(typeof(Confidences), "low", "medium", "high");
+        AssertConstants(typeof(CheckResults), "found", "not_found", "not_checked");
+        AssertConstants(typeof(CheckReasons), "no_history", "learning", "not_in_report", "not_supported");
         AssertConstants(typeof(AttestationStates), "attested", "not_attested", "failed");
         AssertConstants(typeof(AttestationStatuses),
             "verified", "indeterminate", "invalid", "absent", "unconfigured");
@@ -145,13 +147,14 @@ public class NamedValuesTest
         "meta-externalfetcher", "meta-externalagent", "meta-webindexer", "amzn-user", "amzn-searchbot",
         "amazonbot", "mistralai-user", "duckassistbot", "bytespider", "ccbot", "youbot", "diffbot",
         "cohere-ai", "timpibot", "omgili", "imagesiftbot", "ai2bot", "browserbase",
+        "anchor-browser",
     };
 
     private static readonly string[] ProviderIds =
     {
         "openai", "anthropic", "google", "perplexity", "meta", "amazon", "mistral-ai", "duckduckgo",
         "bytedance", "common-crawl", "you-com", "diffbot", "cohere", "timpi", "webz-io", "imagesift",
-        "allen-institute-for-ai", "browserbase",
+        "allen-institute-for-ai", "browserbase", "anchor-browser",
     };
 
     private static string[] ContractEnum(string schema, string property)
@@ -169,12 +172,30 @@ public class NamedValuesTest
     [Fact]
     public void AiIdentifiersMatchTheContract()
     {
-        Assert.Equal(34, AgentIds.Length);
-        Assert.Equal(18, ProviderIds.Length);
+        Assert.Equal(35, AgentIds.Length);
+        Assert.Equal(19, ProviderIds.Length);
         Assert.Equal(AgentIds, ContractEnum("AIAgentOut", "id"));
         Assert.Equal(ProviderIds, ContractEnum("AIAgentOut", "provider"));
         Assert.Equal(AgentIds, EventsQueryEnum("ai_agent"));
         Assert.Equal(ProviderIds, EventsQueryEnum("ai_provider"));
+    }
+
+    // The check results and the trigger vocabularies are enums in the
+    // contract; a value added there turns this red until it is named here.
+    [Fact]
+    public void CheckAndTriggerValuesMatchTheContract()
+    {
+        Assert.Equal(
+            ContractEnum("CheckOut", "result").OrderBy(v => v, StringComparer.Ordinal),
+            Constants(typeof(CheckResults)).Values.OrderBy(v => v, StringComparer.Ordinal));
+        Assert.Equal(
+            ContractEnum("CheckOut", "confidence").OrderBy(v => v, StringComparer.Ordinal),
+            Constants(typeof(Confidences)).Values.OrderBy(v => v, StringComparer.Ordinal));
+        HashSet<string> signals = [.. Constants(typeof(Signals)).Values];
+        Assert.All(ContractEnum("EventTriggerOut", "signal"), value => Assert.Contains(value, signals));
+        Assert.Equal(
+            ServerGroups.OrderBy(v => v, StringComparer.Ordinal),
+            ContractEnum("EventTriggerOut", "group").OrderBy(v => v, StringComparer.Ordinal));
     }
 
     private static string[] EventsQueryEnum(string name)

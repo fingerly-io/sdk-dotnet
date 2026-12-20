@@ -27,7 +27,10 @@ public static class SuspectLevels
     public const string High = "high";
 }
 
-/// <summary>The <see cref="EventTrigger.Confidence"/> values, as the exact strings the API sends.</summary>
+/// <summary>
+/// The <see cref="EventTrigger.Confidence"/> and <see cref="Check.Confidence"/>
+/// values, as the exact strings the API sends.
+/// </summary>
 public static class Confidences
 {
     /// <summary>Low confidence.</summary>
@@ -38,6 +41,47 @@ public static class Confidences
 
     /// <summary>High confidence.</summary>
     public const string High = "high";
+}
+
+/// <summary>The <see cref="Check.Result"/> values, as the exact strings the API sends.</summary>
+/// <remarks>
+/// <code>
+/// if (ev.Checks?.Vpn?.Result == CheckResults.Found) return "review";
+/// </code>
+/// </remarks>
+public static class CheckResults
+{
+    /// <summary>The group was checked and found.</summary>
+    public const string Found = "found";
+
+    /// <summary>The group was checked and not found. It does not prove the thing absent.</summary>
+    public const string NotFound = "not_found";
+
+    /// <summary>The group was not checked on this event; <see cref="Check.Reason"/> says why.</summary>
+    public const string NotChecked = "not_checked";
+}
+
+/// <summary>
+/// The <see cref="Check.Reason"/> values known today, as the exact strings
+/// the API sends.
+/// </summary>
+/// <remarks>
+/// The server can add reasons, so <see cref="Check.Reason"/> stays a string:
+/// keep a default branch for values not listed here.
+/// </remarks>
+public static class CheckReasons
+{
+    /// <summary>The group needs the visitor's request history, and none could be read for this event.</summary>
+    public const string NoHistory = "no_history";
+
+    /// <summary>The group needs a learned baseline, and the project's baseline is not active yet.</summary>
+    public const string Learning = "learning";
+
+    /// <summary>The evidence the group needs is not in this event's report.</summary>
+    public const string NotInReport = "not_in_report";
+
+    /// <summary>Fingerly does not run the group on this platform yet.</summary>
+    public const string NotSupported = "not_supported";
 }
 
 /// <summary>
@@ -414,6 +458,12 @@ public static class AiAgentIds
     /// behalf. It names the platform, not the agent that drives it.
     /// </summary>
     public const string Browserbase = "browserbase";
+
+    /// <summary>
+    /// Anchor Browser, a cloud browser platform driving a browser on a
+    /// person's behalf. It names the platform, not the agent that drives it.
+    /// </summary>
+    public const string AnchorBrowser = "anchor-browser";
 }
 
 /// <summary>
@@ -484,6 +534,9 @@ public static class AiProviders
 
     /// <summary>Browserbase.</summary>
     public const string Browserbase = "browserbase";
+
+    /// <summary>Anchor Browser.</summary>
+    public const string AnchorBrowser = "anchor-browser";
 }
 
 /// <summary>

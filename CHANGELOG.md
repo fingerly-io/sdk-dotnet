@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.9.0
+
+- `Event.Checks` says what each signal group concluded on the event: a
+  `Check` per group, with `Result` (`found`, `not_found` or `not_checked`,
+  named by the new `CheckResults`), `Confidence` when found, `Partial` when
+  some of the group's checks could not run, and `Reason` when not checked
+  (named by the new `CheckReasons`, open to reasons added later). `Checks` has
+  a property per group, and keeps a group added after this release in
+  `Checks.Other`.
+- `Event.Visitor` holds when the visitor was first and last seen in the
+  project, and `Event.Velocity` counts identifications of the visitor and of
+  the address over the last five minutes, hour and day.
+- `Velocity.DistinctNetworks` and `Velocity.DistinctCountries` count the
+  distinct networks (an IPv4 /24 or an IPv6 /40) and countries the visitor came
+  from over the same windows, this request included, exact to the minute.
+  Networks stop at 48, meaning 48 or more, and countries at 16, meaning 16 or
+  more. A visitor on both IPv4 and IPv6, or behind a relay that rotates
+  addresses, counts each network it used.
+- An event carries one trigger per signal. `EventTrigger.Signal` is the
+  signal, such as `vpn_public`, and the new `EventTrigger.Group` is the group
+  it was scored under, such as `vpn`. Compare `Group` to ask about a group.
+- Every new field is optional, so this release also reads a server that does
+  not send them.
+
+## 0.8.0
+
+- `AiAgentIds.AnchorBrowser` and `AiProviders.AnchorBrowser` (`anchor-browser`)
+  name Anchor Browser, a cloud browser that signs the requests of its sessions
+  that turn Web Bot Auth on. Like `AiAgentIds.Browserbase`, the identifier names
+  the platform, not the agent driving it.
+
 ## 0.7.0
 
 - `AiAgent.Id` and `AiAgent.Provider` are fixed identifiers, such as
