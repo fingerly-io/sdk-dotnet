@@ -218,7 +218,15 @@ else if (ev.Checks?.Vpn?.Result == CheckResults.NotChecked)
 `Event.Visitor` holds `FirstSeenAt` and `LastSeenAt` (null for a new visitor)
 for the visitor in this project. `Event.Velocity` counts identifications over
 the last five minutes, hour and day (`Minutes5`, `Hours1`, `Hours24`): `Events`
-for this visitor and `IpEvents` for this address. Each is null when unknown.
+for this visitor and `IpEvents` for this address. `Hours1` and `Hours24` of
+those two are bucketed: they cover at least their window and up to five minutes
+or an hour more. Two more windows of the same shape count what the visitor came
+from, this request included, and are exact to the minute: `DistinctNetworks`
+counts distinct networks (an IPv4 /24 or an IPv6 /40), capped at 48, meaning 48
+or more, and can rarely be one low; `DistinctCountries` counts distinct
+countries, capped at 16, meaning 16 or more. A visitor on both IPv4 and IPv6, or
+behind a relay that rotates addresses, counts each network it used. Each window
+is null when unknown.
 
 Each `EventTrigger` is one signal: `Signal` is the signal, such as
 `Signals.VpnPublic`, and `Group` is the group it was scored under, such as

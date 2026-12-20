@@ -295,6 +295,25 @@ public sealed class Velocity
     /// </summary>
     [JsonPropertyName("ip_events")]
     public VelocityWindow? IpEvents { get; init; }
+
+    /// <summary>
+    /// Distinct networks (an IPv4 /24 or an IPv6 /40) this visitor (an
+    /// install, in an app) came from in this project, environment and
+    /// platform, including this request's. Exact to the minute. At most 48,
+    /// meaning 48 or more; can rarely be one low. <see langword="null"/> when
+    /// absent.
+    /// </summary>
+    [JsonPropertyName("distinct_networks")]
+    public VelocityWindow? DistinctNetworks { get; init; }
+
+    /// <summary>
+    /// Distinct countries this visitor (an install, in an app) came from in
+    /// this project, environment and platform, including this request's.
+    /// Exact to the minute. At most 16, meaning 16 or more.
+    /// <see langword="null"/> when absent.
+    /// </summary>
+    [JsonPropertyName("distinct_countries")]
+    public VelocityWindow? DistinctCountries { get; init; }
 }
 
 /// <summary>Identification counts over the last five minutes, hour and day.</summary>

@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Xunit;
@@ -65,6 +66,14 @@ public class ChecksTest
         Assert.Equal(2, ipEvents.Minutes5);
         Assert.Equal(7, ipEvents.Hours1);
         Assert.Equal(40, ipEvents.Hours24);
+        VelocityWindow networks = Assert.IsType<VelocityWindow>(velocity.DistinctNetworks);
+        Assert.Equal(1, networks.Minutes5);
+        Assert.Equal(2, networks.Hours1);
+        Assert.Equal(3, networks.Hours24);
+        VelocityWindow countries = Assert.IsType<VelocityWindow>(velocity.DistinctCountries);
+        Assert.Equal(1, countries.Minutes5);
+        Assert.Equal(1, countries.Hours1);
+        Assert.Equal(2, countries.Hours24);
 
         // One trigger per signal, each naming the group it was scored under.
         Assert.Equal(2, stored.Triggers.Count);
@@ -93,6 +102,26 @@ public class ChecksTest
         Assert.Null(stored.Visitor);
         Assert.Null(stored.Velocity);
         Assert.All(stored.Triggers, trigger => Assert.Null(trigger.Group));
+    }
+
+    [Fact]
+    public async Task ReadsVelocityWithoutTheDistinctWindows()
+    {
+        JsonObject body = JsonNode.Parse(Fixture("event_checks").Json)!.AsObject();
+        JsonObject velocityBody = body["velocity"]!.AsObject();
+        Assert.True(velocityBody.Remove("distinct_networks"));
+        Assert.True(velocityBody.Remove("distinct_countries"));
+        await using TestApi api = await TestApi.RespondAsync(200, body.ToJsonString());
+        using FingerlyClient fingerly = Client(api);
+
+        Event stored = await fingerly.Events.GetAsync("id");
+
+        Velocity velocity = Assert.IsType<Velocity>(stored.Velocity);
+        Assert.Null(velocity.DistinctNetworks);
+        Assert.Null(velocity.DistinctCountries);
+        // The windows the server did send still read.
+        Assert.Equal(12, velocity.Events?.Hours24);
+        Assert.Equal(40, velocity.IpEvents?.Hours24);
     }
 
     [Fact]
