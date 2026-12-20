@@ -94,6 +94,8 @@ public class NamedValuesTest
     {
         AssertConstants(typeof(SuspectLevels), "low", "medium", "high");
         AssertConstants(typeof(Confidences), "low", "medium", "high");
+        AssertConstants(typeof(CheckResults), "found", "not_found", "not_checked");
+        AssertConstants(typeof(CheckReasons), "no_history", "learning", "not_in_report", "not_supported");
         AssertConstants(typeof(AttestationStates), "attested", "not_attested", "failed");
         AssertConstants(typeof(AttestationStatuses),
             "verified", "indeterminate", "invalid", "absent", "unconfigured");
@@ -176,6 +178,24 @@ public class NamedValuesTest
         Assert.Equal(ProviderIds, ContractEnum("AIAgentOut", "provider"));
         Assert.Equal(AgentIds, EventsQueryEnum("ai_agent"));
         Assert.Equal(ProviderIds, EventsQueryEnum("ai_provider"));
+    }
+
+    // The check results and the trigger vocabularies are enums in the
+    // contract; a value added there turns this red until it is named here.
+    [Fact]
+    public void CheckAndTriggerValuesMatchTheContract()
+    {
+        Assert.Equal(
+            ContractEnum("CheckOut", "result").OrderBy(v => v, StringComparer.Ordinal),
+            Constants(typeof(CheckResults)).Values.OrderBy(v => v, StringComparer.Ordinal));
+        Assert.Equal(
+            ContractEnum("CheckOut", "confidence").OrderBy(v => v, StringComparer.Ordinal),
+            Constants(typeof(Confidences)).Values.OrderBy(v => v, StringComparer.Ordinal));
+        HashSet<string> signals = [.. Constants(typeof(Signals)).Values];
+        Assert.All(ContractEnum("EventTriggerOut", "signal"), value => Assert.Contains(value, signals));
+        Assert.Equal(
+            ServerGroups.OrderBy(v => v, StringComparer.Ordinal),
+            ContractEnum("EventTriggerOut", "group").OrderBy(v => v, StringComparer.Ordinal));
     }
 
     private static string[] EventsQueryEnum(string name)

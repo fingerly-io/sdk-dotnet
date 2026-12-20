@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.0
+
+- `Event.Checks` says what each signal group concluded on the event: a
+  `Check` per group, with `Result` (`found`, `not_found` or `not_checked`,
+  named by the new `CheckResults`), `Confidence` when found, `Partial` when
+  some of the group's checks could not run, and `Reason` when not checked
+  (named by the new `CheckReasons`, open to reasons added later). `Checks` has
+  a property per group, and keeps a group added after this release in
+  `Checks.Other`.
+- `Event.Visitor` holds when the visitor was first and last seen in the
+  project, and `Event.Velocity` counts identifications of the visitor and of
+  the address over the last five minutes, hour and day.
+- An event carries one trigger per signal. `EventTrigger.Signal` is the
+  signal, such as `vpn_public`, and the new `EventTrigger.Group` is the group
+  it was scored under, such as `vpn`. Compare `Group` to ask about a group.
+- Every new field is optional, so this release also reads a server that does
+  not send them.
+
 ## 0.8.0
 
 - `AiAgentIds.AnchorBrowser` and `AiProviders.AnchorBrowser` (`anchor-browser`)
