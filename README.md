@@ -247,9 +247,9 @@ released is read into `Signals.Other`, keyed by its name, and
 `Signals.Get(name)` reads any group, known or not. `EventSignals.GroupNames`
 lists the groups this SDK has a property for.
 
-`Network.Anonymity` is what the address is (`AnonymityNetworks.Vpn`,
-`AnonymityNetworks.None` for an ordinary address, and so on); `Signals` is
-what counted for your project. The two can differ: an address can be a VPN
+`Network.Anonymity` is what the address is (`Anonymities.Vpn`,
+`Anonymities.None` for an ordinary address, and so on); `Signals` is what
+counted for your project. The two can differ: an address can be a VPN
 while your weighting leaves the `Vpn` group not found.
 
 ### Velocity
@@ -334,7 +334,7 @@ they never collide with the properties they describe (or with
 | `EventStates`, `StateReasons`, `Environments` | `EventObject.State`, `EventObject.StateReason`, `EventObject.Environment` |
 | `Platforms`, `SdkPlatforms` | `EventDevice.Platform`, `EventSdk.Platform` |
 | `Browsers`, `OperatingSystems`, `DeviceKinds` | `EventDeviceAgent.Name`, `EventDevice.Os`, `EventDevice.Kind`. `Name` names apps too, so keep a default branch |
-| `AnonymityNetworks` | `EventNetwork.Anonymity`, with `AnonymityNetworks.None` for an ordinary address |
+| `Anonymities` | `EventNetwork.Anonymity`, with `Anonymities.None` for an ordinary address |
 | `VisitorKinds` | `EventVisitor.Kind` and `EventListOptions.Kind`, and `AgentAnswer.VisitorKind` (only there `VisitorKinds.Unknown`) |
 | `AiAgentIds`, `AiProviders` | `EventAi.Id` and `EventListOptions.AiAgent`, `EventAi.Provider` and `EventListOptions.AiProvider`, and the same on `AiAgent`. Compare these, never `Name` or `ProviderName` |
 | `AiPurposes`, `AiRuntimes` | `EventAi.Purpose` (and `EventListOptions.AiPurpose`), `EventAi.Runtime` |
@@ -361,7 +361,7 @@ first that fails:
 | Check | `Reason` (`VerifyReasons`) |
 |---|---|
 | The event exists | `not_found` (`NotFound`); `Event` and `Read` are null |
-| It is no older than `MaxAgeSeconds` (300 by default); a missing or unreadable `occurred_at` fails | `too_old` (`TooOld`) |
+| It is no older than `MaxAgeSeconds` (300 by default) | `too_old` (`TooOld`) |
 | Its tag equals `Tag`, when you set one | `tag_mismatch` (`TagMismatch`) |
 | `Visitor.Identifiable` is true | `unidentifiable` (`Unidentifiable`) |
 | It was scored: `Risk` is not null | `unscored` (`Unscored`) |
@@ -373,6 +373,9 @@ last and happens only when every other check passed, so one event backs one
 decision; pass `Consume = false` to check without consuming. Score policy
 stays with you: `VerifyAsync` never looks at the score, level or signals.
 `result.Event` is the event that was read, and `result.Read` the whole read.
+A read that is not the documented event, such as one missing a key or with an
+`occurred_at` that is not RFC 3339, throws `FingerlyException` as from
+`GetAsync`, and nothing is consumed.
 
 ```csharp
 VerifyResult result;
@@ -434,7 +437,7 @@ catch (FingerlyApiException e) when (e.IsEventNotFound)
 | --- | --- |
 | `FingerlyApiException` | any non-2xx answer, redirects included. Carries `Status`, and optional `Code`, `Details`, `RequestId` and `RetryAfter` (the seconds `Retry-After` asked for, or null) |
 | `FingerlyTimeoutException` | the deadline (`Timeout`) passed |
-| `FingerlyException` | a success body that is not the shape the call reads, such as an event missing a key |
+| `FingerlyException` | a success body that is not the shape the call reads, such as an event missing a key or with an unreadable `occurred_at` |
 | `FingerlyConnectionException` | the API is unreachable |
 | `OperationCanceledException` | a `CancellationToken` that you cancelled stopped the call |
 

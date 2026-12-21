@@ -45,9 +45,13 @@ public sealed class EventObject : IJsonOnDeserialized
     [JsonRequired]
     public string ProjectId { get; init; } = string.Empty;
 
-    /// <summary>When the identification happened, in UTC.</summary>
+    /// <summary>
+    /// When the identification happened, in UTC. A body whose time is not
+    /// RFC 3339 with an offset does not read.
+    /// </summary>
     [JsonPropertyName("occurred_at")]
     [JsonRequired]
+    [JsonConverter(typeof(Rfc3339Converter))]
     public DateTimeOffset OccurredAt { get; init; }
 
     /// <summary>
@@ -530,7 +534,7 @@ public sealed class EventSdk : IJsonOnDeserialized
 /// <remarks>
 /// <see cref="Anonymity"/> is what the address is. <see cref="EventObject.Signals"/>
 /// is what counted for the project. The two can differ: an address can be a
-/// <see cref="AnonymityNetworks.Vpn"/> while the project's weighting leaves
+/// <see cref="Anonymities.Vpn"/> while the project's weighting leaves
 /// the <see cref="Fingerly.Signals.Vpn"/> group not found.
 /// </remarks>
 public sealed class EventNetwork : IJsonOnDeserialized
@@ -556,7 +560,7 @@ public sealed class EventNetwork : IJsonOnDeserialized
     /// <summary>
     /// The kind of anonymizing network the address belongs to: <c>tor</c>,
     /// <c>relay</c>, <c>vpn</c>, <c>proxy</c> or <c>hosting</c>, or
-    /// <c>none</c> for an ordinary one. See <see cref="AnonymityNetworks"/>.
+    /// <c>none</c> for an ordinary one. See <see cref="Anonymities"/>.
     /// <see langword="null"/> when the address could not be classified.
     /// </summary>
     [JsonPropertyName("anonymity")]

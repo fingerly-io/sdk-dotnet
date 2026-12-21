@@ -106,10 +106,10 @@ public class NamedValuesTest
             "identification.refused", "visitor.suspect", "billing.status_changed",
             "usage.daily_settled", "webhook.test");
         AssertConstants(typeof(WebhookEnvironments), "live", "test");
-        AssertConstants(typeof(EventStates), "pending", "enriched", "unavailable");
+        AssertConstants(typeof(EventStates), "enriched", "unavailable");
         AssertConstants(typeof(Environments), "production", "staging", "development");
         AssertConstants(typeof(Platforms), "web", "android", "ios");
-        AssertConstants(typeof(AnonymityNetworks), "tor", "relay", "vpn", "proxy", "hosting", "none");
+        AssertConstants(typeof(Anonymities), "tor", "relay", "vpn", "proxy", "hosting", "none");
         AssertConstants(typeof(StateReasons), "no-ip-database", "client-address-unusable", "ip-database-not-loaded",
             "ip-database-record-unreadable", "no-enricher-configured", "unknown");
         AssertConstants(typeof(DeviceKinds), "desktop", "mobile", "tablet", "server");
@@ -198,7 +198,7 @@ public class NamedValuesTest
         AssertSameSet(ContractEnum("EventRisk", "level"), typeof(SuspectLevels));
         AssertSameSet(ContractEnum("EventObject", "state_reason"), typeof(StateReasons));
         AssertSameSet(ContractEnum("EventObject", "environment"), typeof(Environments));
-        AssertSameSet(ContractEnum("EventNetwork", "anonymity"), typeof(AnonymityNetworks));
+        AssertSameSet(ContractEnum("EventNetwork", "anonymity"), typeof(Anonymities));
         AssertSameSet(ContractEnum("EventDevice", "platform"), typeof(Platforms));
         AssertSameSet(ContractEnum("EventDevice", "kind"), typeof(DeviceKinds));
         AssertSameSet(ContractEnum("EventDevice", "os"), typeof(OperatingSystems));

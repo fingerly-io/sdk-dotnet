@@ -75,7 +75,7 @@ public class EventsServiceTest
         Assert.Equal(SdkPlatforms.Web, ev.Sdk.Platform);
         Assert.Equal(64502, ev.Network?.Asn?.Number);
         Assert.Equal("DE", ev.Network?.Location?.CountryCode);
-        Assert.Equal(AnonymityNetworks.None, ev.Network?.Anonymity);
+        Assert.Equal(Anonymities.None, ev.Network?.Anonymity);
         Assert.Equal(3, ev.Velocity?.Minutes5.Events);
         Assert.Equal(310, ev.Velocity?.Hours24.IpEvents);
         Assert.Equal(6, ev.Velocity?.Hours24.DistinctNetworks);

@@ -244,7 +244,7 @@ public class ContractTest
         Assert.Null(signals.Get("no_such_group"));
         // Every known group still reads beside the unknown one.
         Assert.All(EventSignals.GroupNames, name => Assert.NotNull(signals.Get(name)));
-        Assert.Equal(AnonymityNetworks.None, ev.Network?.Anonymity);
+        Assert.Equal(Anonymities.None, ev.Network?.Anonymity);
     }
 
     [Fact]
@@ -380,8 +380,7 @@ public class ContractTest
 
     /// <summary>
     /// Every key of an object in the fixture, with whether the contract lets
-    /// it be null. Signal groups are nullable by the event object's rules (a
-    /// group the event did not record), whatever the schema says of them.
+    /// it be null.
     /// </summary>
     private static void Collect(
         JsonElement schemas, string schema, JsonObject value, string[] prefix, List<(string[] Path, bool Nullable)> paths)
@@ -395,7 +394,7 @@ public class ContractTest
                 continue;
             }
             string[] path = [.. prefix, member.Key];
-            bool nullable = schema == "EventSignals" || IsNullable(property);
+            bool nullable = IsNullable(property);
             paths.Add((path, nullable));
 
             string? reference = Reference(property);
@@ -423,9 +422,21 @@ public class ContractTest
         {
             return type.EnumerateArray().Any(t => t.GetString() == "null");
         }
-        return property.TryGetProperty("anyOf", out JsonElement any)
-            && any.EnumerateArray().Any(option =>
-                option.TryGetProperty("type", out JsonElement t) && t.GetString() == "null");
+        return Options(property).Any(option =>
+            option.TryGetProperty("type", out JsonElement t) && t.GetString() == "null");
+    }
+
+    /// <summary>The choices of an <c>anyOf</c> or a <c>oneOf</c>, or none.</summary>
+    private static IEnumerable<JsonElement> Options(JsonElement property)
+    {
+        foreach (string keyword in new[] { "anyOf", "oneOf" })
+        {
+            if (property.TryGetProperty(keyword, out JsonElement options))
+            {
+                return options.EnumerateArray().ToArray();
+            }
+        }
+        return [];
     }
 
     private static string? Reference(JsonElement property)
@@ -434,14 +445,11 @@ public class ContractTest
         {
             return direct.GetString()!.Split('/')[^1];
         }
-        if (property.TryGetProperty("anyOf", out JsonElement any))
+        foreach (JsonElement option in Options(property))
         {
-            foreach (JsonElement option in any.EnumerateArray())
+            if (option.TryGetProperty("$ref", out JsonElement inner))
             {
-                if (option.TryGetProperty("$ref", out JsonElement inner))
-                {
-                    return inner.GetString()!.Split('/')[^1];
-                }
+                return inner.GetString()!.Split('/')[^1];
             }
         }
         return null;

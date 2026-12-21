@@ -228,9 +228,6 @@ public static class WebhookEnvironments
 /// </remarks>
 public static class EventStates
 {
-    /// <summary>Accepted and not yet recorded.</summary>
-    public const string Pending = "pending";
-
     /// <summary>The submission was enriched and stored.</summary>
     public const string Enriched = "enriched";
 
@@ -298,7 +295,7 @@ public static class Platforms
 /// The <see cref="EventNetwork.Anonymity"/> values, as the exact strings the
 /// API sends. <see cref="None"/> is an ordinary address.
 /// </summary>
-public static class AnonymityNetworks
+public static class Anonymities
 {
     /// <summary>An ordinary address, on no anonymizing network.</summary>
     public const string None = "none";

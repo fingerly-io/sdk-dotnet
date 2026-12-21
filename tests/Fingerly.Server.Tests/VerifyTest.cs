@@ -206,6 +206,24 @@ public class VerifyTest
         Assert.True((await fingerly.Events.VerifyAsync(RequestId)).Ok);
     }
 
+    [Fact]
+    public async Task VerifyReadsATimeWithAnOffset()
+    {
+        string body = Fixtures.EventRead(ev =>
+        {
+            ev["request_id"] = RequestId;
+            ev["tag"] = null;
+            ev["occurred_at"] = DateTimeOffset.UtcNow.AddSeconds(-10).ToOffset(TimeSpan.FromHours(3))
+                .ToString("yyyy-MM-dd'T'HH:mm:ss.ffffffzzz", CultureInfo.InvariantCulture);
+        });
+        await using TestApi api = await Api(body);
+        using FingerlyClient fingerly = Client(api);
+
+        VerifyResult result = await fingerly.Events.VerifyAsync(RequestId);
+
+        Assert.True(result.Ok, result.Reason);
+    }
+
     [Theory]
     [InlineData("\"yesterday\"")]
     [InlineData("\"2026-01-02T03:04:05\"")]
@@ -213,7 +231,7 @@ public class VerifyTest
     [InlineData("null")]
     [InlineData("12345")]
     [InlineData(null)]
-    public async Task VerifyTreatsAnUnreadableTimeAsTooOld(string? occurredAt)
+    public async Task VerifyRefusesAnUnreadableTimeWithoutConsuming(string? occurredAt)
     {
         string body = Fixtures.EventRead(ev =>
         {
@@ -226,16 +244,7 @@ public class VerifyTest
         await using TestApi api = await Api(body);
         using FingerlyClient fingerly = Client(api);
 
-        VerifyResult result = await fingerly.Events.VerifyAsync(RequestId);
-
-        AssertFailed(result, VerifyReasons.TooOld, "too_old");
-        Assert.Equal(Visitor, result.Event!.Visitor.Id);
-        if (occurredAt != "\"2026-01-02T03:04:05\"")
-        {
-            // A time without an offset still reads, as the machine's local
-            // time, but verify refuses it all the same.
-            Assert.Equal(DateTimeOffset.MinValue, result.Event.OccurredAt);
-        }
+        await Assert.ThrowsAsync<FingerlyException>(() => fingerly.Events.VerifyAsync(RequestId));
         Assert.Equal(0, Consumes(api));
     }
 
@@ -426,19 +435,6 @@ public class VerifyTest
             () => fingerly.Events.VerifyAsync(RequestId, new VerifyOptions { Tag = "" }));
         Assert.Empty(api.Requests);
     }
-
-    [Fact]
-    public void RecentReadsOnlyAnOffsetTime()
-    {
-        DateTimeOffset now = DateTimeOffset.Parse("2026-11-17T10:05:00Z", CultureInfo.InvariantCulture);
-        Assert.True(EventsService.Recent(Tree("2026-11-17T10:00:00Z"), 300, now));
-        Assert.True(EventsService.Recent(Tree("2026-11-17T13:00:00.123456+03:00"), 300, now));
-        Assert.False(EventsService.Recent(Tree("2026-11-17T09:59:59Z"), 300, now));
-        Assert.False(EventsService.Recent(Tree("2026-11-17T10:00:00"), 300, now));
-    }
-
-    private static JsonElement Tree(string occurredAt) =>
-        JsonDocument.Parse("{\"occurred_at\":\"" + occurredAt + "\"}").RootElement.Clone();
 
     private static void AssertFailed(VerifyResult result, string reason, string wire)
     {

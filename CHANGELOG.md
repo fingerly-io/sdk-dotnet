@@ -18,9 +18,10 @@
   for `identification.refused`, and `Data` as it arrived for every type.
 - `Events.VerifyAsync` reports `unidentifiable` when `Visitor.Identifiable` is
   false and `unscored` when `Risk` is null.
-- `AnonymityNetworks.None` names an ordinary address, `StateReasons` names
-  why an event is unavailable, and the instrumentation group and signal are
-  `Signals.InstrumentationDetected` and `Signals.Instrumentation`.
+- `Anonymities` names what an address is, with `Anonymities.None` for an
+  ordinary address, `StateReasons` names why an event is unavailable, and the
+  instrumentation group and signal are `Signals.InstrumentationDetected` and
+  `Signals.Instrumentation`.
 - The API is stable from this release: keys, groups and values can be added,
   never renamed or removed, and every value from a closed set stays a string,
   so a value added later still reads.

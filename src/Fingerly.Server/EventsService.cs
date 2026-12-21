@@ -1,9 +1,6 @@
 using System;
-using System.Globalization;
-using System.IO;
 using System.Net.Http;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -89,8 +86,8 @@ public sealed class EventsService
     /// The checks run in this order and stop at the first that fails, which
     /// becomes <see cref="VerifyResult.Reason"/>:
     /// <see cref="VerifyReasons.NotFound"/>, <see cref="VerifyReasons.TooOld"/>
-    /// (older than <see cref="VerifyOptions.MaxAgeSeconds"/>, or a time that
-    /// cannot be read), <see cref="VerifyReasons.TagMismatch"/> (only when
+    /// (older than <see cref="VerifyOptions.MaxAgeSeconds"/>; a time in the
+    /// future passes), <see cref="VerifyReasons.TagMismatch"/> (only when
     /// <see cref="VerifyOptions.Tag"/> is set),
     /// <see cref="VerifyReasons.Unidentifiable"/> (<see cref="EventVisitor.Identifiable"/>
     /// is false) and <see cref="VerifyReasons.Unscored"/>
@@ -118,6 +115,11 @@ public sealed class EventsService
     /// (<see cref="FingerlyApiException.IsPending"/>) is not a verdict: verify
     /// again after <see cref="FingerlyApiException.RetryAfter"/> seconds.
     /// </exception>
+    /// <exception cref="FingerlyException">
+    /// The read is not the documented event, such as one missing a key or
+    /// with an <c>occurred_at</c> that is not an RFC 3339 time, as from
+    /// <see cref="GetAsync"/>. Nothing is consumed.
+    /// </exception>
     /// <exception cref="FingerlyTimeoutException">A request exceeded the client timeout.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public async Task<VerifyResult> VerifyAsync(
@@ -136,10 +138,11 @@ public sealed class EventsService
         {
             return new VerifyResult(VerifyReasons.NotFound, null);
         }
-        EventRead read = ReadLeniently(body);
+        EventRead read = Json.Read(body, FingerlyJsonContext.Default.EventRead);
+        KeepRaw(read, Json.Tree(body));
         EventObject stored = read.Event;
 
-        if (!Recent(stored.Raw, options.MaxAgeSeconds, DateTimeOffset.UtcNow))
+        if ((DateTimeOffset.UtcNow - stored.OccurredAt).TotalSeconds > options.MaxAgeSeconds)
         {
             return new VerifyResult(VerifyReasons.TooOld, read);
         }
@@ -195,92 +198,6 @@ public sealed class EventsService
         read.Raw = tree;
         read.Event.Raw = tree.GetProperty("event");
     }
-
-    /// <summary>
-    /// Reads an event as <see cref="GetAsync"/> does, except that an
-    /// <c>occurred_at</c> that is missing or cannot be read is not fatal: the
-    /// event reads with <see cref="DateTimeOffset.MinValue"/>, and
-    /// verification, which checks the raw text, turns it into
-    /// <see cref="VerifyReasons.TooOld"/>.
-    /// </summary>
-    private static EventRead ReadLeniently(byte[] body)
-    {
-        JsonElement tree = Json.Tree(body);
-        EventRead read;
-        try
-        {
-            read = Json.Read(body, FingerlyJsonContext.Default.EventRead);
-        }
-        catch (FingerlyException) when (tree.ValueKind == JsonValueKind.Object
-            && tree.TryGetProperty("event", out JsonElement inner)
-            && inner.ValueKind == JsonValueKind.Object)
-        {
-            read = Json.Read(WithEarliestTime(tree), FingerlyJsonContext.Default.EventRead);
-        }
-        KeepRaw(read, tree);
-        return read;
-    }
-
-    /// <summary>
-    /// A read body whose event has the earliest time as its
-    /// <c>occurred_at</c>, whatever it held.
-    /// </summary>
-    private static byte[] WithEarliestTime(JsonElement tree)
-    {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            foreach (JsonProperty property in tree.EnumerateObject())
-            {
-                if (property.Name != "event")
-                {
-                    property.WriteTo(writer);
-                    continue;
-                }
-                writer.WriteStartObject("event");
-                foreach (JsonProperty member in property.Value.EnumerateObject())
-                {
-                    if (member.Name != "occurred_at")
-                    {
-                        member.WriteTo(writer);
-                    }
-                }
-                writer.WriteString("occurred_at", DateTimeOffset.MinValue);
-                writer.WriteEndObject();
-            }
-            writer.WriteEndObject();
-        }
-        return buffer.ToArray();
-    }
-
-    /// <summary>
-    /// Whether the event's <c>occurred_at</c> is an RFC 3339 time no more than
-    /// <paramref name="maxAgeSeconds"/> before <paramref name="now"/>. A
-    /// missing or unreadable time fails; a time in the future passes.
-    /// </summary>
-    internal static bool Recent(JsonElement raw, int maxAgeSeconds, DateTimeOffset now)
-    {
-        if (raw.ValueKind != JsonValueKind.Object
-            || !raw.TryGetProperty("occurred_at", out JsonElement value)
-            || value.ValueKind != JsonValueKind.String)
-        {
-            return false;
-        }
-        string text = value.GetString() ?? string.Empty;
-        if (!Rfc3339.IsMatch(text)
-            || !DateTimeOffset.TryParse(
-                text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset occurred))
-        {
-            return false;
-        }
-        return (now - occurred).TotalSeconds <= maxAgeSeconds;
-    }
-
-    // An explicit offset is required: a time without one has no single instant.
-    private static readonly Regex Rfc3339 = new(
-        @"^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
-        RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Lists events within the retention window, newest first.
