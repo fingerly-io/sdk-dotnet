@@ -25,6 +25,9 @@
 - The API is stable from this release: keys, groups and values can be added,
   never renamed or removed, and every value from a closed set stays a string,
   so a value added later still reads.
+- With allowed origins set, the proxy answers a preflight from any other
+  origin, and an `OPTIONS` without an `Origin`, with `405`.
+- An entry of `AllowedOrigins` may end in a slash.
 
 ## 0.9.0
 

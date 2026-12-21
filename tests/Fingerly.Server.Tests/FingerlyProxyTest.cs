@@ -1156,7 +1156,7 @@ public class FingerlyProxyTest
         {
             ProxyKey = ProxyKey,
             Path = ProxyPath,
-            AllowedOrigins = new[] { "https://app.example" },
+            AllowedOrigins = new[] { "https://app.example/" },
             Upstream = upstream.Origin,
             AllowInsecureLoopback = true,
             ClientIp = _ => "203.0.113.7",
@@ -1184,9 +1184,18 @@ public class FingerlyProxyTest
             Values(preflightResult, "Access-Control-Expose-Headers").Single(),
             StringComparison.Ordinal);
 
-        var forbiddenPreflight = new ProxyRequest("OPTIONS", ProxyPath);
-        forbiddenPreflight.AddHeader("Origin", "https://evil.example");
-        Assert.Equal(403, (await proxy.HandleAsync(forbiddenPreflight)).Status);
+        foreach (string? origin in new[] { "https://evil.example", null })
+        {
+            var refusedPreflight = new ProxyRequest("OPTIONS", ProxyPath);
+            if (origin is not null)
+            {
+                refusedPreflight.AddHeader("Origin", origin);
+            }
+            ProxyResponse refused = await proxy.HandleAsync(refusedPreflight);
+            Assert.Equal(405, refused.Status);
+            Assert.Equal(new[] { "POST, OPTIONS" }, Values(refused, "Allow"));
+            Assert.Empty(Values(refused, "Access-Control-Allow-Origin"));
+        }
 
         ProxyRequest post = Post(ProxyPath, "{}", origin: "https://app.example");
         post.AddHeader("X-API-Key", PublicKey);

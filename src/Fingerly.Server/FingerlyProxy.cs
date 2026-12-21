@@ -271,13 +271,9 @@ public sealed class FingerlyProxy : IDisposable
         string? origin = SafeNonBlank(request.Header("Origin"));
         string? corsOrigin = origin is not null && _allowedOrigins.Contains(origin) ? origin : null;
 
-        if (_allowedOrigins.Count > 0
+        if (corsOrigin is not null
             && string.Equals(request.Method, "OPTIONS", StringComparison.Ordinal))
         {
-            if (origin is not null && corsOrigin is null)
-            {
-                return ProxyResponse.Refusal(403, "Forbidden");
-            }
             var preflightHeaders = new List<KeyValuePair<string, string>>
             {
                 new("Allow", "POST, OPTIONS"),
@@ -616,7 +612,7 @@ public sealed class FingerlyProxy : IDisposable
         }
         for (int i = 0; i < origins.Count; i++)
         {
-            string? candidate = origins[i]?.Trim();
+            string? candidate = origins[i]?.Trim().TrimEnd('/');
             if (!string.IsNullOrEmpty(candidate) && Keys.IsHeaderSafe(candidate))
             {
                 set.Add(candidate!);
