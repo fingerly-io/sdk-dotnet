@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.0
+
+- One event shape everywhere: `EventObject`, grouped into `Page`, `Visitor`
+  (with `Ai`), `Risk`, `Signals`, `Device`, `Sdk`, `Network` and `Velocity`.
+  Every key is always sent; a key with no value is null, and a body missing a
+  key is refused as a `FingerlyException`.
+- `Events.GetAsync` returns `EventRead`: the event, `HasDocument`,
+  `ConsumedAt` and `Document`. `Events.ListAsync` returns `EventList`: `Rows`
+  of events, `Page` and `PageSize`.
+- `EventSignals` has a property per group, each an `EventSignalGroup` with
+  `Result`, `Confidence`, `Partial`, `Reason` and the `Fired` signals and
+  their weights. A group added later is kept in `Other`; `Get` reads any
+  group by name.
+- `Webhooks.Parse` reads the data by type: `WebhookEvent.Event` for
+  `identification.completed` and `visitor.suspect`, `WebhookEvent.Refusal`
+  for `identification.refused`, and `Data` as it arrived for every type.
+- `Events.VerifyAsync` reports `unidentifiable` when `Visitor.Identifiable` is
+  false and `unscored` when `Risk` is null.
+- `AnonymityNetworks.None` names an ordinary address, `StateReasons` names
+  why an event is unavailable, and the instrumentation group and signal are
+  `Signals.InstrumentationDetected` and `Signals.Instrumentation`.
+- The API is stable from this release: keys, groups and values can be added,
+  never renamed or removed, and every value from a closed set stays a string,
+  so a value added later still reads.
+
 ## 0.9.0
 
 - `Event.Checks` says what each signal group concluded on the event: a

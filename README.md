@@ -35,8 +35,8 @@ scores how suspicious it is.
 2. **Install.**
 
    ```sh
-   dotnet add package Fingerly.Server --version 0.9.0
-   dotnet add package Fingerly.Server.AspNetCore --version 0.9.0   # for the proxy and DI
+   dotnet add package Fingerly.Server --version 1.0.0
+   dotnet add package Fingerly.Server.AspNetCore --version 1.0.0   # for the proxy and DI
    ```
 
 3. **Read an event.**
@@ -53,9 +53,9 @@ scores how suspicious it is.
 
    app.MapGet("/orders/{requestId}/check", async (string requestId, FingerlyClient fingerly, CancellationToken ct) =>
    {
-       Event ev = await fingerly.Events.GetAsync(requestId, ct);
-       if (string.IsNullOrEmpty(ev.VisitorId) || !ev.IsScored) return Results.Ok("review");
-       return Results.Ok(ev.SuspectLevel);
+       EventObject ev = (await fingerly.Events.GetAsync(requestId, ct)).Event;
+       if (!ev.Visitor.Identifiable || ev.Risk is null) return Results.Ok("review");
+       return Results.Ok(ev.Risk.Level == SuspectLevels.High ? "review" : "allow");
    });
 
    app.Run();
@@ -79,8 +79,8 @@ scores how suspicious it is.
            return Results.BadRequest();
        }
 
-       WebhookEvent ev = Webhooks.Parse(payload);
-       // Queue ev.Id and payload for processing, deduplicating on ev.Id.
+       WebhookEvent delivery = Webhooks.Parse(payload);
+       // Queue delivery.Id and payload for processing, deduplicating on delivery.Id.
        return Results.Ok();
    });
    ```
@@ -140,16 +140,43 @@ redirects. `GetAsync` and `ListAsync` each perform one request and never
 retry. An empty, `.` or `..` request id is an `ArgumentException`.
 
 ```csharp
-EventPage page = await fingerly.Events.ListAsync(
+EventRead read = await fingerly.Events.GetAsync(requestId, cancellationToken);
+EventObject ev = read.Event;
+
+EventList list = await fingerly.Events.ListAsync(
     new EventListOptions { Level = SuspectLevels.High, Limit = 50 }, cancellationToken);
+foreach (EventObject row in list.Rows) { /* ... */ }
 ```
 
-`Event.ProjectId` is the UUID of the Fingerly project the event belongs to, on
-`GetAsync` and on every `ListAsync` row; it is null when an older server does
-not send it.
+`GetAsync` returns an `EventRead`: the `Event`, `HasDocument`, `ConsumedAt`
+(null until the event is consumed) and `Document`. `ListAsync` returns an
+`EventList`: `Rows`, `Page` and `PageSize`. Every row, every read and every
+identification webhook carries the same `EventObject`:
 
-`Event.Ai` is set only when `Event.VisitorKind` is `VisitorKinds.AiBot`, and
-null otherwise: an `AiAgent` with the agent's `Id`, `Name`, `Provider`,
+| Property | Holds |
+| --- | --- |
+| `RequestId`, `ProjectId`, `OccurredAt`, `Environment` | which identification, in which project and environment, and when (UTC) |
+| `Origin`, `Tag` | the page origin a browser sent, and your own tag; each null when none was sent |
+| `State`, `StateReason` | `EventStates.Enriched`, or `EventStates.Unavailable` with a `StateReasons` value saying why |
+| `Page` | `Host` and `Path` of the page the report came from; null when it named none |
+| `Visitor` | `Id`, `Kind`, `Identifiable`, `IsNew`, `Confidence` (0 to 100), `FirstSeenAt`, `LastSeenAt` and `Ai` |
+| `Risk` | `Score`, `Level` and the project's `Threshold`; null when the event was not scored |
+| `Signals` | every signal group and what it found; null when the event was not scored |
+| `Device` | `Platform` (what it was scored as), `Kind`, `Os` and `Agent` (`Name`, `Version`) |
+| `Sdk` | `Platform` (the SDK, which can be a bridge), `Version` and `KeyId` |
+| `Network` | `IpNetwork` (an IPv4 /24 or an IPv6 /40, never the address), `Asn`, `Location` and `Anonymity`; null when the address was unusable |
+| `Velocity` | identification counts over `Minutes5`, `Hours1` and `Hours24`; null when nothing was counted |
+
+Every key is always sent. A key with no value is null, for the reason the
+table gives; a body missing a key, or holding null where the type has none, is
+refused as a `FingerlyException`. Every value from a closed set stays a
+`string`, so a value the API adds later still reads: compare it with the
+[named values](#named-values) and keep a default branch. `Raw` (on the event,
+the read and the list) keeps the JSON exactly as it arrived, so a key the API
+adds later is reachable without an SDK upgrade.
+
+`Visitor.Ai` is set only when `Visitor.Kind` is `VisitorKinds.AiBot`, and
+null otherwise: an `EventAi` with the agent's `Id`, `Name`, `Provider`,
 `ProviderName`, `Purpose`, `Runtime`, `Declared` and `Verification`. `Id`
 (such as `chatgpt-agent`) and `Provider` (such as `openai`) are fixed
 identifiers, the values code compares with `AiAgentIds` and `AiProviders`;
@@ -166,8 +193,8 @@ names the agent the request claims to be, so a
 decision about one agent also checks the result:
 
 ```csharp
-if (ev.Ai?.Id == AiAgentIds.ChatgptAgent
-    && ev.Ai.Verification?.Result == AiVerificationResults.Pass)
+if (ev.Visitor.Ai?.Id == AiAgentIds.ChatgptAgent
+    && ev.Visitor.Ai.Verification.Result == AiVerificationResults.Pass)
 {
     // OpenAI's agent, verified
 }
@@ -180,69 +207,79 @@ see `AiProviders`) and `AiPurpose`. The server rejects an identifier it does
 not know.
 
 ```csharp
-EventPage fetches = await fingerly.Events.ListAsync(
+EventList fetches = await fingerly.Events.ListAsync(
     new EventListOptions { Kind = VisitorKinds.AiBot, AiPurpose = AiPurposes.UserFetch },
     cancellationToken);
 
-EventPage agentVisits = await fingerly.Events.ListAsync(
+EventList agentVisits = await fingerly.Events.ListAsync(
     new EventListOptions { AiAgent = AiAgentIds.ChatgptAgent },
     cancellationToken);
 ```
 
-`Raw` keeps the response body exactly as it arrived, so a field the API adds
-later is reachable without an SDK upgrade.
+### Signals
 
-### Checks, visitor times and velocity
-
-`Event.Checks` says what each signal group concluded, one `Check` per group:
-`Result` is `CheckResults.Found`, `CheckResults.NotFound` or
+`Signals` holds one `EventSignalGroup` per signal group, such as `Vpn` or
+`Tor`. `Result` is `CheckResults.Found`, `CheckResults.NotFound` or
 `CheckResults.NotChecked`. Not found means checked and not found, not proven
-absent. `Confidence` comes with found, `Partial` (some of the group's checks
-could not run) with not found, and `Reason` with not checked, such as
-`CheckReasons.NoHistory` or `CheckReasons.NotSupported`. `Checks` has a
-property per group, such as `Vpn` or `Tor`; a group the server did not report
-is null, and `Checks` itself is null on an unscored event. A group added after
-this SDK was released is read into `Checks.Other`, keyed by its name.
+absent. `Confidence` comes with found (the strongest of the group's signals),
+`Partial` (part of what the group reads was missing) with not found, and
+`Reason` with not checked, such as `CheckReasons.NoHistory` or
+`CheckReasons.NotSupported`. `Fired` lists the signals that counted, each with
+its `Signal`, `Weight` and `Confidence`; it is never null, and empty unless
+the group was found. `Risk.Score` is the sum of every fired weight.
 
 ```csharp
-if (ev.Checks?.Vpn?.Result == CheckResults.Found)
+EventSignalGroup? vpn = ev.Signals?.Vpn;
+if (vpn?.Result == CheckResults.Found)
 {
-    // Arrived over a VPN; ev.Checks.Vpn.Confidence says how sure.
+    // Arrived over a VPN; vpn.Confidence says how sure, vpn.Fired which signals counted.
+    bool relayed = vpn.Fired.Any(f => f.Signal == Signals.VpnRelay);
 }
-else if (ev.Checks?.Vpn?.Result == CheckResults.NotChecked)
+else if (vpn?.Result == CheckResults.NotChecked)
 {
-    // Unknown, not clean: ev.Checks.Vpn.Reason says why.
+    // Unknown, not clean: vpn.Reason says why.
 }
 ```
 
-`Event.Visitor` holds `FirstSeenAt` and `LastSeenAt` (null for a new visitor)
-for the visitor in this project. `Event.Velocity` counts identifications over
-the last five minutes, hour and day (`Minutes5`, `Hours1`, `Hours24`): `Events`
-for this visitor and `IpEvents` for this address. `Hours1` and `Hours24` of
-those two are bucketed: they cover at least their window and up to five minutes
-or an hour more. Two more windows of the same shape count what the visitor came
-from, this request included, and are exact to the minute: `DistinctNetworks`
-counts distinct networks (an IPv4 /24 or an IPv6 /40), capped at 48, meaning 48
-or more, and can rarely be one low; `DistinctCountries` counts distinct
-countries, capped at 16, meaning 16 or more. A visitor on both IPv4 and IPv6, or
-behind a relay that rotates addresses, counts each network it used. Each window
-is null when unknown.
+A group is null when the event did not record it, such as on an event
+recorded before groups were kept. A group the server adds after this SDK was
+released is read into `Signals.Other`, keyed by its name, and
+`Signals.Get(name)` reads any group, known or not. `EventSignals.GroupNames`
+lists the groups this SDK has a property for.
 
-Each `EventTrigger` is one signal: `Signal` is the signal, such as
-`Signals.VpnPublic`, and `Group` is the group it was scored under, such as
-`Signals.Vpn`. Compare `Group` to ask about a group.
+`Network.Anonymity` is what the address is (`AnonymityNetworks.Vpn`,
+`AnonymityNetworks.None` for an ordinary address, and so on); `Signals` is
+what counted for your project. The two can differ: an address can be a VPN
+while your weighting leaves the `Vpn` group not found.
+
+### Velocity
+
+`Velocity` counts identifications over three windows, `Minutes5`, `Hours1` and
+`Hours24`, each with four counts: `Events` for this visitor, `IpEvents` for
+this address, and what the visitor came from, this request included:
+`DistinctNetworks` counts distinct networks (an IPv4 /24 or an IPv6 /40),
+capped at 48, meaning 48 or more, and can rarely be one low;
+`DistinctCountries` counts distinct countries, capped at 16, meaning 16 or
+more. A visitor on both IPv4 and IPv6, or behind a relay that rotates
+addresses, counts each network it used. A count is null when it was not
+counted, which is never the same as 0: `Events` and the two distinct counts are
+null for a visitor who is not identifiable, and `IpEvents` when `Network` is
+null.
 
 ### Unscored events
 
-`Event.SuspectScore` is `int?`, null when the request was not scored. Never
-read null as zero: a visitor about whom nothing fired scores 0, while a
-submission that was never enriched has no score at all. `IsScored` and
-`TryGetScore` state the distinction at the call site.
+`Risk` is null when the request was not scored. Never read that as a score of
+zero: a visitor about whom nothing fired scores 0, while a submission that was
+never scored has no score at all.
 
 ```csharp
-if (!ev.IsScored)
+if (ev.Risk is null)
 {
     // Decide on something else; do not treat it as clean.
+}
+else if (ev.Risk.Level == SuspectLevels.High)
+{
+    // ev.Risk.Score reached ev.Risk.Threshold.
 }
 ```
 
@@ -253,10 +290,10 @@ still being recorded, the read throws a `FingerlyApiException` whose
 `IsPending` is true and whose `RetryAfter` says when to read again:
 
 ```csharp
-Event ev;
+EventRead read;
 try
 {
-    ev = await fingerly.Events.GetAsync(requestId, ct);
+    read = await fingerly.Events.GetAsync(requestId, ct);
 }
 catch (FingerlyApiException e) when (e.IsPending)
 {
@@ -274,10 +311,9 @@ The archived document arrives moments after the event itself, so check
 `HasDocument` rather than assuming it is there, and inspect `Document`
 (`JsonElement?`, containing allow-listed `risk`, `attestation`, `ip_network` and
 `velocity` fields with no raw signals, user agent or address). When a submission
-is unidentifiable (`identifiable == false`, such as insufficient entropy, a
-genuine embedded WebView, or an unmatched high-risk Web payload), `VisitorId` is
-`""`; there are no `deferred_token`, `deferred_signals` or `supplements` fields
-in `v: 3`.
+is unidentifiable (such as insufficient entropy, a genuine embedded WebView, or
+an unmatched high-risk Web payload), `Visitor.Identifiable` is false and
+`Visitor.Id` is null.
 
 ### Named values
 
@@ -291,34 +327,29 @@ they never collide with the properties they describe (or with
 
 | Constants | Values of |
 | --- | --- |
-| `Signals` | `EventTrigger.Signal` (signals, such as `Signals.VpnPublic`), `EventTrigger.Group` (signal groups, such as `Signals.Vpn`) and the archived document's `risk.triggers[].signal` |
-| `SuspectLevels` | `Event.SuspectLevel` and `EventListOptions.Level` |
-| `Confidences` | `EventTrigger.Confidence` and `Check.Confidence` |
-| `CheckResults`, `CheckReasons` | `Check.Result`, `Check.Reason`. The server can add reasons, so keep a default branch |
-| `EventStates`, `Environments`, `Platforms`, `SdkPlatforms` | `Event.State`, `Event.Environment`, `Event.Platform`, `Event.SdkPlatform` |
-| `Browsers`, `OperatingSystems` | `Event.Agent`, `Event.Os`. `Agent` names apps, crawlers, AI agents and tools too, so keep a default branch |
-| `AnonymityNetworks`, `DeviceKinds`, `VisitorKinds` | `Event.AnonymityNetwork`, `Event.DeviceKind`, `Event.VisitorKind` and `EventListOptions.Kind`, and `AgentAnswer.VisitorKind` (only there `VisitorKinds.Unknown`) |
-| `AiAgentIds`, `AiProviders` | `AiAgent.Id` and `EventListOptions.AiAgent`, `AiAgent.Provider` and `EventListOptions.AiProvider`. Compare these, never `AiAgent.Name` or `AiAgent.ProviderName` |
-| `AiPurposes`, `AiRuntimes` | `AiAgent.Purpose` (and `EventListOptions.AiPurpose`), `AiAgent.Runtime` |
-| `AiVerificationMethods`, `AiVerificationResults` | `AiVerification.Method`, `AiVerification.Result` |
+| `Signals` | `EventFiredSignal.Signal` (signals, such as `Signals.VpnPublic`), the group names of `EventSignals` (such as `Signals.Vpn`) and the archived document's `risk.triggers[].signal` |
+| `SuspectLevels` | `EventRisk.Level` and `EventListOptions.Level` |
+| `Confidences` | `EventSignalGroup.Confidence` and `EventFiredSignal.Confidence` |
+| `CheckResults`, `CheckReasons` | `EventSignalGroup.Result`, `EventSignalGroup.Reason`. The server can add reasons, so keep a default branch |
+| `EventStates`, `StateReasons`, `Environments` | `EventObject.State`, `EventObject.StateReason`, `EventObject.Environment` |
+| `Platforms`, `SdkPlatforms` | `EventDevice.Platform`, `EventSdk.Platform` |
+| `Browsers`, `OperatingSystems`, `DeviceKinds` | `EventDeviceAgent.Name`, `EventDevice.Os`, `EventDevice.Kind`. `Name` names apps too, so keep a default branch |
+| `AnonymityNetworks` | `EventNetwork.Anonymity`, with `AnonymityNetworks.None` for an ordinary address |
+| `VisitorKinds` | `EventVisitor.Kind` and `EventListOptions.Kind`, and `AgentAnswer.VisitorKind` (only there `VisitorKinds.Unknown`) |
+| `AiAgentIds`, `AiProviders` | `EventAi.Id` and `EventListOptions.AiAgent`, `EventAi.Provider` and `EventListOptions.AiProvider`, and the same on `AiAgent`. Compare these, never `Name` or `ProviderName` |
+| `AiPurposes`, `AiRuntimes` | `EventAi.Purpose` (and `EventListOptions.AiPurpose`), `EventAi.Runtime` |
+| `AiVerificationMethods`, `AiVerificationResults` | `EventAiVerification.Method`, `EventAiVerification.Result` |
 | `AttestationStates`, `AttestationStatuses`, `AttestSkippedReasons` | the archived document's `attestation.state`, `attestation.status` and `attestation.attest_skipped` |
 | `VerifyReasons` | `VerifyResult.Reason` |
 | `RiskSources` | The archived document's `risk.source` |
-| `RateLimitScopes` | `FingerlyApiException.RateLimitScope`, and `scope` in an `identification.refused` webhook |
+| `RateLimitScopes` | `FingerlyApiException.RateLimitScope`, and `Refusal.Scope` |
 | `WebhookEventTypes`, `WebhookEnvironments` | `WebhookEvent.Type`, `WebhookEvent.Environment` |
-| `RefusalReasons` | `reason` in an `identification.refused` webhook |
+| `RefusalReasons` | `Refusal.Reason` |
 | `BillingStatuses` | `previous_status` and `current_status` in a `billing.status_changed` webhook |
 
 ```csharp
-bool overVpn = ev.Triggers.Any(t => t.Group == Signals.Vpn);
+if (ev.Signals?.InstrumentationDetected?.Result == CheckResults.Found) return "refuse";
 ```
-
-`EventTrigger.V3Signals` groups the `v: 3` anti-spoofing and integrity
-signals: `Signals.AttestationFailed`, `AttestationDowngrade`,
-`DeviceInconsistent`, `ReportIncomplete`, `ProbeErrors`,
-`FetchMetadataMissing`, `WebTicketMissing`, `WebTicketInvalid`, `Tampering`,
-`CustomRootCa` and `SecondaryUserProfile`. The `EventTrigger.Signal…`
-constants are the same strings.
 
 ### Verify a backend action
 
@@ -329,18 +360,19 @@ first that fails:
 
 | Check | `Reason` (`VerifyReasons`) |
 |---|---|
-| The event exists | `not_found` (`NotFound`); `Event` is null |
+| The event exists | `not_found` (`NotFound`); `Event` and `Read` are null |
 | It is no older than `MaxAgeSeconds` (300 by default); a missing or unreadable `occurred_at` fails | `too_old` (`TooOld`) |
 | Its tag equals `Tag`, when you set one | `tag_mismatch` (`TagMismatch`) |
-| It has a visitor id (`VisitorId` is `""` when unidentifiable) | `unidentifiable` (`Unidentifiable`) |
-| It carries a suspect score | `unscored` (`Unscored`) |
+| `Visitor.Identifiable` is true | `unidentifiable` (`Unidentifiable`) |
+| It was scored: `Risk` is not null | `unscored` (`Unscored`) |
 | It was not consumed before | `already_consumed` (`AlreadyConsumed`) |
 
 When every check passes, `Ok` is true and `Reason` is `""`
 (`VerifyReasons.Ok`). Consumption comes
 last and happens only when every other check passed, so one event backs one
 decision; pass `Consume = false` to check without consuming. Score policy
-stays with you: `VerifyAsync` never looks at the score, level or triggers.
+stays with you: `VerifyAsync` never looks at the score, level or signals.
+`result.Event` is the event that was read, and `result.Read` the whole read.
 
 ```csharp
 VerifyResult result;
@@ -357,7 +389,7 @@ catch (FingerlyApiException e) when (e.IsPending)
 }
 
 if (!result.Ok) return "refuse"; // result.Reason says why
-if (result.Event!.SuspectLevel == SuspectLevels.High) return "review";
+if (result.Event!.Risk!.Level == SuspectLevels.High) return "review";
 return "allow";
 ```
 
@@ -386,7 +418,7 @@ Every exception derives from `FingerlyException`.
 ```csharp
 try
 {
-    ev = await fingerly.Events.GetAsync(requestId, ct);
+    read = await fingerly.Events.GetAsync(requestId, ct);
 }
 catch (FingerlyApiException e) when (e.IsPending)
 {
@@ -402,6 +434,7 @@ catch (FingerlyApiException e) when (e.IsEventNotFound)
 | --- | --- |
 | `FingerlyApiException` | any non-2xx answer, redirects included. Carries `Status`, and optional `Code`, `Details`, `RequestId` and `RetryAfter` (the seconds `Retry-After` asked for, or null) |
 | `FingerlyTimeoutException` | the deadline (`Timeout`) passed |
+| `FingerlyException` | a success body that is not the shape the call reads, such as an event missing a key |
 | `FingerlyConnectionException` | the API is unreachable |
 | `OperationCanceledException` | a `CancellationToken` that you cancelled stopped the call |
 
@@ -499,20 +532,25 @@ the way through, and the digest then never matches.
 | Malformed or missing input | a `false` result, never an exception |
 | Deduplication | persist processed `Id` values to deduplicate deliveries |
 
-`WebhookEvent.Data` stays a `JsonElement`, so a new event type needs no SDK
-upgrade. `identification.completed` and `visitor.suspect` carry the event's
-project as `data.project_id`; `identification.refused` carries it only when the
-refused request named a known key. Read it with
-`Data.TryGetProperty("project_id", out var projectId)`.
+`Webhooks.Parse` reads the envelope (`Id`, `Type`, `Version`,
+`OrganizationId`, `Environment`, `CreatedAt`) and the data by type:
+`identification.completed` and `visitor.suspect` carry the event in
+`WebhookEvent.Event`, the same `EventObject` a read returns, and
+`identification.refused` carries a `Refusal` in `WebhookEvent.Refusal`
+(`RequestId`, `SdkKeyId`, `ProjectId`, `Reason`, `Status`,
+`RetryAfterSeconds`, `Scope` and `Suppressed`). `Data` keeps the data of every
+type exactly as it arrived, so a new event type needs no SDK upgrade. An event
+with `Risk.Level` high sends both identification webhooks with the same data,
+so subscribe to only one of them.
 
 ```csharp
 switch (delivery.Type)
 {
     case WebhookEventTypes.VisitorSuspect:
-        await ReviewAsync(delivery.Data, ct);
+        await ReviewAsync(delivery.Event!.Visitor.Id, delivery.Event.Risk!.Score, ct);
         break;
-    case WebhookEventTypes.IdentificationCompleted:
-        await RecordAsync(delivery.Data, ct);
+    case WebhookEventTypes.IdentificationRefused:
+        if (delivery.Refusal!.Reason == RefusalReasons.NoCredit) await AlertAsync(ct);
         break;
     default:
         break; // a type added later: acknowledge it and move on
@@ -590,7 +628,7 @@ const fingerly = await load({ apiKey: 'fly_pk_…', endpoints: '/k7x2qm4a' })
 | Origin | A request without either `Origin` or a validated native `X-Fingerly-SDK-Platform` header (listed below) is rejected locally with `400` (`missing_origin`), and `X-Fingerly-Origin` is never synthesized from `Host`, `Referer` or the request URL. Only one channel goes upstream: when `Origin` is present it is sent as `X-Fingerly-Origin` and the platform header is dropped, as the API's direct path treats such a request as a browser one. |
 | Body size | Bodies over 1 MiB get `413`, enforced while reading rather than after buffering. |
 | Forwarded upstream | All incoming `X-Fingerly-*`, `Cookie`, `Authorization` and trace-context headers are stripped, restoring only a validated `X-Fingerly-SDK-Platform` (for a request without `Origin`) alongside `X-Fingerly-Host`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*` and `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes). |
-| Proxy identity | The proxy reports itself upstream as `dotnet/0.9.0`, which the dashboard shows per proxy. |
+| Proxy identity | The proxy reports itself upstream as `dotnet/1.0.0`, which the dashboard shows per proxy. |
 | Relayed back | Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After`, with `Cache-Control: no-store` added. |
 | Upstream timeout | `504` ("Gateway timeout") if the upstream did not answer within `Timeout` (5 seconds by default). |
 | Other upstream failures | `502` ("Bad gateway") for anything else: refused, reset, truncated, larger than 4 MiB, undecodable, a redirect (never followed), or a status outside 200 to 599. |
@@ -815,12 +853,14 @@ check step. Never put production secrets in fixtures.
 ### Source structure
 
 `FingerlyClient` holds the options; `EventsService` owns the reads and the list
-filters, and `Event`, `EventPage` and `EventListOptions` are what they speak
-in, with `Checks.cs` holding `Checks`, `Check`, `VisitorTimes`, `Velocity`
-and `VelocityWindow`; it also verifies and consumes events, with `VerifyOptions`,
-`VerifyResult`, `VerifyReasons` and `ConsumeResult`. `Signals` and
+filters, and `Event.cs` (`EventObject` and its parts, `EventRead`, `EventList`
+and `Refusal`), `EventSignals.cs` (`EventSignals`, `EventSignalGroup` and
+`EventFiredSignal`) and `EventListOptions` are what they speak in; it also
+verifies and consumes events, with `VerifyOptions`, `VerifyResult`,
+`VerifyReasons` and `ConsumeResult`. `AiAgent.cs` holds the agent of a
+sightings answer. `Signals` and
 `NamedValues.cs` hold the named string values. `DeviceCheckService` spends held DeviceCheck tokens, with
-`DeviceCheckBits`, `DeviceCheckWrite` and `DeviceCheckWriteResult`. `Webhooks` verifies signatures. `FingerlyProxy` holds every proxy decision,
+`DeviceCheckBits`, `DeviceCheckWrite` and `DeviceCheckWriteResult`. `Webhooks` verifies signatures and parses deliveries into `WebhookEvent`. `FingerlyProxy` holds every proxy decision,
 with `ProxyRequest` and `ProxyResponse` as the neutral shapes the hosts
 translate to. `AgentsService` sends one report of served requests;
 `AgentSightings` batches them and remembers the answers, with `Sighting`
