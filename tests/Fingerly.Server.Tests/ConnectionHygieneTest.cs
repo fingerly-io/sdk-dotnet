@@ -25,8 +25,7 @@ public class ConnectionHygieneTest
         {
             context.Response.Headers.Append("Set-Cookie", "upstream_session=one-visitor; Path=/");
             context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync(
-                """{"request_id":"0199a963-e400-7000-8000-000000000001","visitor_id":"v"}""");
+            await context.Response.WriteAsync(Fixtures.EventRead());
         });
 
     private static FingerlyProxy Proxy(string upstream) =>

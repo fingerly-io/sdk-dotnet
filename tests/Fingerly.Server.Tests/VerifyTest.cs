@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Xunit;
@@ -135,7 +136,8 @@ public class VerifyTest
         Assert.True(result.Ok);
         Assert.Equal("", result.Reason);
         Assert.Equal(VerifyReasons.None, result.Reason);
-        Assert.Equal("v1", result.Event!.VisitorId);
+        Assert.Equal(Visitor, result.Event!.Visitor.Id);
+        Assert.Same(result.Read!.Event, result.Event);
         Assert.Equal(2, api.Requests.Count);
         Assert.Equal("GET", api.Requests[0].Method);
         Assert.Equal(EventPath, api.Requests[0].Path);
@@ -213,16 +215,37 @@ public class VerifyTest
     [InlineData(null)]
     public async Task VerifyTreatsAnUnreadableTimeAsTooOld(string? occurredAt)
     {
-        string body = occurredAt is null
-            ? """{"request_id":"r1","visitor_id":"v1","suspect_score":10}"""
-            : "{\"request_id\":\"r1\",\"visitor_id\":\"v1\",\"suspect_score\":10,\"occurred_at\":" + occurredAt + "}";
+        string body = Fixtures.EventRead(ev =>
+        {
+            ev.Remove("occurred_at");
+            if (occurredAt is not null)
+            {
+                ev["occurred_at"] = JsonNode.Parse(occurredAt);
+            }
+        });
         await using TestApi api = await Api(body);
         using FingerlyClient fingerly = Client(api);
 
         VerifyResult result = await fingerly.Events.VerifyAsync(RequestId);
 
         AssertFailed(result, VerifyReasons.TooOld, "too_old");
-        Assert.Equal("v1", result.Event!.VisitorId);
+        Assert.Equal(Visitor, result.Event!.Visitor.Id);
+        if (occurredAt != "\"2026-01-02T03:04:05\"")
+        {
+            // A time without an offset still reads, as the machine's local
+            // time, but verify refuses it all the same.
+            Assert.Equal(DateTimeOffset.MinValue, result.Event.OccurredAt);
+        }
+        Assert.Equal(0, Consumes(api));
+    }
+
+    [Fact]
+    public async Task VerifyStillRefusesABodyThatIsNotAnEventRead()
+    {
+        await using TestApi api = await Api(Fixtures.EventRead(ev => ev.Remove("visitor")));
+        using FingerlyClient fingerly = Client(api);
+
+        await Assert.ThrowsAsync<FingerlyException>(() => fingerly.Events.VerifyAsync(RequestId));
         Assert.Equal(0, Consumes(api));
     }
 
@@ -251,12 +274,10 @@ public class VerifyTest
         Assert.True((await fingerly.Events.VerifyAsync(RequestId)).Ok);
     }
 
-    [Theory]
-    [InlineData("\"\"")]
-    [InlineData(null)]
-    public async Task VerifyReportsUnidentifiable(string? visitorId)
+    [Fact]
+    public async Task VerifyReportsUnidentifiable()
     {
-        await using TestApi api = await Api(EventJson(ageSeconds: 10, visitorId: visitorId));
+        await using TestApi api = await Api(EventJson(ageSeconds: 10, identifiable: false));
         using FingerlyClient fingerly = Client(api);
 
         VerifyResult result = await fingerly.Events.VerifyAsync(RequestId);
@@ -286,7 +307,7 @@ public class VerifyTest
         VerifyResult result = await fingerly.Events.VerifyAsync(RequestId);
 
         Assert.True(result.Ok);
-        Assert.Equal("high", result.Event!.SuspectLevel);
+        Assert.Equal(SuspectLevels.High, result.Event!.Risk!.Level);
     }
 
     [Theory]
@@ -300,7 +321,7 @@ public class VerifyTest
         VerifyResult result = await fingerly.Events.VerifyAsync(RequestId);
 
         AssertFailed(result, VerifyReasons.AlreadyConsumed, "already_consumed");
-        Assert.Equal("v1", result.Event!.VisitorId);
+        Assert.Equal(Visitor, result.Event!.Visitor.Id);
         Assert.Equal(1, Consumes(api));
     }
 
@@ -348,21 +369,21 @@ public class VerifyTest
     public async Task VerifyStopsAtTheFirstFailingCheck()
     {
         // Too old, wrongly tagged, unidentifiable and unscored all at once.
-        await using TestApi oldest = await Api(EventJson(ageSeconds: 3600, tag: "x", visitorId: "\"\"", score: null));
+        await using TestApi oldest = await Api(EventJson(ageSeconds: 3600, tag: "x", identifiable: false, score: null));
         using (FingerlyClient fingerly = Client(oldest))
         {
             VerifyResult result = await fingerly.Events.VerifyAsync(RequestId, new VerifyOptions { Tag = "checkout" });
             Assert.Equal(VerifyReasons.TooOld, result.Reason);
         }
 
-        await using TestApi tagged = await Api(EventJson(ageSeconds: 10, tag: "x", visitorId: "\"\"", score: null));
+        await using TestApi tagged = await Api(EventJson(ageSeconds: 10, tag: "x", identifiable: false, score: null));
         using (FingerlyClient fingerly = Client(tagged))
         {
             VerifyResult result = await fingerly.Events.VerifyAsync(RequestId, new VerifyOptions { Tag = "checkout" });
             Assert.Equal(VerifyReasons.TagMismatch, result.Reason);
         }
 
-        await using TestApi anonymous = await Api(EventJson(ageSeconds: 10, visitorId: "\"\"", score: null));
+        await using TestApi anonymous = await Api(EventJson(ageSeconds: 10, identifiable: false, score: null));
         using (FingerlyClient fingerly = Client(anonymous))
         {
             VerifyResult result = await fingerly.Events.VerifyAsync(RequestId);
@@ -429,27 +450,34 @@ public class VerifyTest
     private static int Consumes(TestApi api) =>
         api.Requests.Count(sent => sent.Method == "POST" && sent.Path == ConsumePath);
 
+    private const string Visitor = "X9pL2mRc7KvT4bQw8NdF";
+
+    /// <summary>The contract's event read, made as old, tagged, identifiable and scored as asked.</summary>
     private static string EventJson(
-        int ageSeconds, string? tag = null, string? visitorId = "\"v1\"", int? score = 12, string level = "low")
-    {
-        string occurredAt = DateTimeOffset.UtcNow.AddSeconds(-ageSeconds)
-            .ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-        string json = "{\"request_id\":\"" + RequestId + "\",\"occurred_at\":\"" + occurredAt + "\"";
-        if (visitorId is not null)
+        int ageSeconds, string? tag = null, bool identifiable = true, int? score = 12, string level = SuspectLevels.Low) =>
+        Fixtures.EventRead(ev =>
         {
-            json += ",\"visitor_id\":" + visitorId;
-        }
-        if (tag is not null)
-        {
-            json += ",\"tag\":\"" + tag + "\"";
-        }
-        if (score is int value)
-        {
-            json += ",\"suspect_score\":" + value.ToString(CultureInfo.InvariantCulture)
-                + ",\"suspect_level\":\"" + level + "\"";
-        }
-        return json + ",\"triggers\":[]}";
-    }
+            ev["request_id"] = RequestId;
+            ev["occurred_at"] = DateTimeOffset.UtcNow.AddSeconds(-ageSeconds)
+                .ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+            ev["tag"] = tag;
+            if (!identifiable)
+            {
+                JsonObject visitor = ev["visitor"]!.AsObject();
+                visitor["id"] = null;
+                visitor["identifiable"] = false;
+                visitor["confidence"] = 0;
+            }
+            if (score is int value)
+            {
+                ev["risk"] = new JsonObject { ["score"] = value, ["level"] = level, ["threshold"] = 40 };
+            }
+            else
+            {
+                ev["risk"] = null;
+                ev["signals"] = null;
+            }
+        });
 
     /// <summary>Answers the read with an event and the consume as given.</summary>
     private static Task<TestApi> Api(string eventJson, int consumeStatus = 200, string? consumeBody = null) =>

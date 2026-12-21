@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -30,7 +31,7 @@ public class NamedValuesTest
         "ai_spoofed", "automation", "fetch_metadata_missing", "web_ticket_missing", "web_ticket_invalid",
         "antidetect_browser", "virtual_machine", "fingerprint_suppressed", "identity_obfuscated", "privacy_settings",
         "embedded_web_view", "remote_control", "emulator", "root_apps", "bootloader_unlocked", "app_cloner",
-        "jailbreak", "simulator", "frida", "mitm_attack", "active_call", "attestation_missing",
+        "jailbreak", "simulator", "instrumentation", "mitm_attack", "active_call", "attestation_missing",
         "attestation_downgrade", "repeated_reinstall", "device_activity_high",
         "device_activity_very_high", "play_device_integrity_failed", "play_app_unrecognized",
         "attestation_failed", "report_incomplete", "probe_errors", "custom_root_ca",
@@ -42,7 +43,7 @@ public class NamedValuesTest
         "tor", "datacenter_proxy", "residential_proxy", "vpn", "ip_blocklist", "ip_reputation",
         "network_anomaly", "location_spoofing", "ios_simulator", "android_emulator",
         "virtual_machine", "jailbroken_device", "rooted_device", "bootloader_unlocked", "cloned_app", "device_farm",
-        "mitm_attack", "frida_detected", "browser_tampering", "fingerprint_suppressed",
+        "mitm_attack", "instrumentation_detected", "browser_tampering", "fingerprint_suppressed",
         "identity_obfuscated", "developer_tools", "remote_control", "bot", "high_activity", "incognito_mode",
         "privacy_settings", "embedded_web_view", "active_call", "attestation_missing",
         "attestation_failed", "device_inconsistent", "report_incomplete", "custom_root_ca",
@@ -108,7 +109,9 @@ public class NamedValuesTest
         AssertConstants(typeof(EventStates), "pending", "enriched", "unavailable");
         AssertConstants(typeof(Environments), "production", "staging", "development");
         AssertConstants(typeof(Platforms), "web", "android", "ios");
-        AssertConstants(typeof(AnonymityNetworks), "tor", "relay", "vpn", "proxy", "hosting");
+        AssertConstants(typeof(AnonymityNetworks), "tor", "relay", "vpn", "proxy", "hosting", "none");
+        AssertConstants(typeof(StateReasons), "no-ip-database", "client-address-unusable", "ip-database-not-loaded",
+            "ip-database-record-unreadable", "no-enricher-configured", "unknown");
         AssertConstants(typeof(DeviceKinds), "desktop", "mobile", "tablet", "server");
         AssertConstants(
             typeof(Browsers),
@@ -157,6 +160,7 @@ public class NamedValuesTest
         "allen-institute-for-ai", "browserbase", "anchor-browser",
     };
 
+    // The enum's values, without the null a nullable key also lists.
     private static string[] ContractEnum(string schema, string property)
     {
         using JsonDocument openApi = JsonDocument.Parse(
@@ -164,7 +168,9 @@ public class NamedValuesTest
         return openApi.RootElement
             .GetProperty("components").GetProperty("schemas").GetProperty(schema)
             .GetProperty("properties").GetProperty(property).GetProperty("enum")
-            .EnumerateArray().Select(value => value.GetString()!).ToArray();
+            .EnumerateArray()
+            .Where(value => value.ValueKind == JsonValueKind.String)
+            .Select(value => value.GetString()!).ToArray();
     }
 
     // The server publishes both sets as enums; a new agent turns this red until
@@ -180,23 +186,50 @@ public class NamedValuesTest
         Assert.Equal(ProviderIds, EventsQueryEnum("ai_provider"));
     }
 
-    // The check results and the trigger vocabularies are enums in the
-    // contract; a value added there turns this red until it is named here.
+    // Every closed set of the event object is an enum in the contract; a
+    // value added there turns this red until it is named here.
     [Fact]
-    public void CheckAndTriggerValuesMatchTheContract()
+    public void EventObjectValuesMatchTheContract()
     {
-        Assert.Equal(
-            ContractEnum("CheckOut", "result").OrderBy(v => v, StringComparer.Ordinal),
-            Constants(typeof(CheckResults)).Values.OrderBy(v => v, StringComparer.Ordinal));
-        Assert.Equal(
-            ContractEnum("CheckOut", "confidence").OrderBy(v => v, StringComparer.Ordinal),
-            Constants(typeof(Confidences)).Values.OrderBy(v => v, StringComparer.Ordinal));
+        AssertSameSet(ContractEnum("EventSignalGroup", "result"), typeof(CheckResults));
+        AssertSameSet(ContractEnum("EventSignalGroup", "reason"), typeof(CheckReasons));
+        AssertSameSet(ContractEnum("EventSignalGroup", "confidence"), typeof(Confidences));
+        AssertSameSet(ContractEnum("EventFiredSignal", "confidence"), typeof(Confidences));
+        AssertSameSet(ContractEnum("EventRisk", "level"), typeof(SuspectLevels));
+        AssertSameSet(ContractEnum("EventObject", "state_reason"), typeof(StateReasons));
+        AssertSameSet(ContractEnum("EventObject", "environment"), typeof(Environments));
+        AssertSameSet(ContractEnum("EventNetwork", "anonymity"), typeof(AnonymityNetworks));
+        AssertSameSet(ContractEnum("EventDevice", "platform"), typeof(Platforms));
+        AssertSameSet(ContractEnum("EventDevice", "kind"), typeof(DeviceKinds));
+        AssertSameSet(ContractEnum("EventDevice", "os"), typeof(OperatingSystems));
+        AssertSameSet(ContractEnum("EventSDK", "platform"), typeof(SdkPlatforms));
+        AssertSameSet(ContractEnum("EventAI", "purpose"), typeof(AiPurposes));
+        AssertSameSet(ContractEnum("EventAI", "runtime"), typeof(AiRuntimes));
+        AssertSameSet(ContractEnum("EventAIVerification", "method"), typeof(AiVerificationMethods));
+        AssertSameSet(ContractEnum("EventAIVerification", "result"), typeof(AiVerificationResults));
+        Assert.Equal(AgentIds, ContractEnum("EventAI", "id"));
+        Assert.Equal(ProviderIds, ContractEnum("EventAI", "provider"));
+
+        // The event states and visitor kinds hold one more value each, used
+        // outside the event object: a pending read, and a sightings answer.
+        HashSet<string> states = [.. Constants(typeof(EventStates)).Values];
+        Assert.All(ContractEnum("EventObject", "state"), value => Assert.Contains(value, states));
+        HashSet<string> kinds = [.. Constants(typeof(VisitorKinds)).Values];
+        Assert.All(ContractEnum("EventVisitor", "kind"), value => Assert.Contains(value, kinds));
+        HashSet<string> reasons = [.. Constants(typeof(RefusalReasons)).Values];
+        Assert.All(ContractEnum("Refusal", "reason"), value => Assert.Contains(value, reasons));
+
         HashSet<string> signals = [.. Constants(typeof(Signals)).Values];
-        Assert.All(ContractEnum("EventTriggerOut", "signal"), value => Assert.Contains(value, signals));
+        Assert.All(ContractEnum("EventFiredSignal", "signal"), value => Assert.Contains(value, signals));
         Assert.Equal(
             ServerGroups.OrderBy(v => v, StringComparer.Ordinal),
-            ContractEnum("EventTriggerOut", "group").OrderBy(v => v, StringComparer.Ordinal));
+            Fixtures.Groups().OrderBy(v => v, StringComparer.Ordinal));
     }
+
+    private static void AssertSameSet(string[] contract, Type constants) =>
+        Assert.Equal(
+            contract.OrderBy(v => v, StringComparer.Ordinal),
+            Constants(constants).Values.OrderBy(v => v, StringComparer.Ordinal));
 
     private static string[] EventsQueryEnum(string name)
     {
@@ -219,15 +252,6 @@ public class NamedValuesTest
         Assert.Equal(VerifyReasons.Ok, VerifyReasons.None);
     }
 
-    [Fact]
-    public void ExistingConstantsAreTheSameStrings()
-    {
-        Assert.Equal(Signals.AttestationFailed, EventTrigger.SignalAttestationFailed);
-        Assert.Equal(Signals.BrowserTampering, EventTrigger.SignalBrowserTampering);
-        Assert.Equal(Signals.CustomRootCa, EventTrigger.SignalCustomRootCa);
-        Assert.Equal(Signals.SecondaryUserProfile, EventTrigger.SignalSecondaryUserProfile);
-    }
-
     // Constants rather than a wrapper type, so they work as switch labels.
     private static string Route(string? level) => level switch
     {
@@ -239,14 +263,22 @@ public class NamedValuesTest
     [Fact]
     public async Task UnknownServerValuesStillDeserialize()
     {
-        await using TestApi api = await TestApi.RespondAsync(
-            200,
-            """
-            {"request_id":"r1","visitor_id":"v1","occurred_at":"2026-01-02T03:04:05Z",
-             "state":"enriched","suspect_score":90,"suspect_level":"severe","anonymity_network":"mesh",
-             "triggers":[{"signal":"a_signal_from_the_future","weight":9},
-                         {"signal":"fingerprint_suppressed","weight":4,"confidence":"certain"}]}
-            """);
+        string body = Fixtures.EventRead(ev =>
+        {
+            ev["state"] = "a_state_from_the_future";
+            ev["risk"]!["level"] = "severe";
+            ev["network"]!["anonymity"] = "mesh";
+            JsonObject bot = ev["signals"]!["bot"]!.AsObject();
+            bot["result"] = "a_result_from_the_future";
+            bot["confidence"] = "certain";
+            bot["fired"]!.AsArray().Add(new JsonObject
+            {
+                ["signal"] = "a_signal_from_the_future",
+                ["weight"] = 9,
+                ["confidence"] = null,
+            });
+        });
+        await using TestApi api = await TestApi.RespondAsync(200, body);
         using FingerlyClient fingerly = new(new FingerlyOptions
         {
             SecretKey = "fly_sk_staging_abc123",
@@ -254,25 +286,30 @@ public class NamedValuesTest
             AllowInsecureLoopback = true,
         });
 
-        Event stored = await fingerly.Events.GetAsync("r1");
+        EventObject stored = (await fingerly.Events.GetAsync("r1")).Event;
 
-        Assert.Equal("severe", stored.SuspectLevel);
-        Assert.Equal("unknown", Route(stored.SuspectLevel));
-        Assert.Equal("mesh", stored.AnonymityNetwork);
-        Assert.Equal(EventStates.Enriched, stored.State);
-        Assert.Equal("a_signal_from_the_future", stored.Triggers[0].Signal);
-        Assert.Equal("certain", stored.Triggers[1].Confidence);
-        Assert.Contains(stored.Triggers, t => t.Signal == Signals.FingerprintSuppressed);
-        Assert.NotEqual(SuspectLevels.High, stored.SuspectLevel);
+        Assert.Equal("severe", stored.Risk?.Level);
+        Assert.Equal("unknown", Route(stored.Risk?.Level));
+        Assert.Equal("mesh", stored.Network?.Anonymity);
+        Assert.Equal("a_state_from_the_future", stored.State);
+        EventSignalGroup bot = Assert.IsType<EventSignalGroup>(stored.Signals?.Bot);
+        Assert.Equal("a_result_from_the_future", bot.Result);
+        Assert.Equal("certain", bot.Confidence);
+        Assert.Contains(bot.Fired, f => f.Signal == Signals.Automation);
+        Assert.Equal("a_signal_from_the_future", bot.Fired[^1].Signal);
+        Assert.NotEqual(SuspectLevels.High, stored.Risk?.Level);
     }
 
     [Fact]
     public void UnknownWebhookTypeStillParses()
     {
         WebhookEvent delivery = Webhooks.Parse(Encoding.UTF8.GetBytes(
-            """{"id":"evt_1","type":"something.new","environment":"live","data":{}}"""));
+            """{"id":"evt_1","type":"something.new","version":1,"organization_id":"o1","environment":"live","created_at":"2026-09-17T12:00:00Z","data":{"any":"shape"}}"""));
 
         Assert.Equal("something.new", delivery.Type);
+        Assert.Null(delivery.Event);
+        Assert.Null(delivery.Refusal);
+        Assert.Equal("shape", delivery.Data.GetProperty("any").GetString());
         Assert.Equal(WebhookEnvironments.Live, delivery.Environment);
         Assert.NotEqual(WebhookEventTypes.VisitorSuspect, delivery.Type);
     }

@@ -86,10 +86,10 @@ public static class VerifyReasons
     /// <summary>The event's tag is not the one expected.</summary>
     public const string TagMismatch = "tag_mismatch";
 
-    /// <summary>The submission was unidentifiable: the event has no visitor id.</summary>
+    /// <summary>The submission was unidentifiable: <see cref="EventVisitor.Identifiable"/> is false.</summary>
     public const string Unidentifiable = "unidentifiable";
 
-    /// <summary>The event carries no suspect score.</summary>
+    /// <summary>The event was not scored: <see cref="EventObject.Risk"/> is null.</summary>
     public const string Unscored = "unscored";
 
     /// <summary>The event already backed a decision.</summary>
@@ -99,10 +99,10 @@ public static class VerifyReasons
 /// <summary>The outcome of <see cref="EventsService.VerifyAsync"/>.</summary>
 public sealed class VerifyResult
 {
-    internal VerifyResult(string reason, Event? ev)
+    internal VerifyResult(string reason, EventRead? read)
     {
         Reason = reason;
-        Event = ev;
+        Read = read;
     }
 
     /// <summary>True when every check passed (and, when asked, the event was consumed).</summary>
@@ -118,7 +118,16 @@ public sealed class VerifyResult
     /// The event that was read, or <see langword="null"/> only when
     /// <see cref="Reason"/> is <see cref="VerifyReasons.NotFound"/>.
     /// </summary>
-    public Event? Event { get; }
+    public EventObject? Event => Read?.Event;
+
+    /// <summary>
+    /// The whole read, with <see cref="EventRead.HasDocument"/>,
+    /// <see cref="EventRead.ConsumedAt"/> and <see cref="EventRead.Document"/>
+    /// beside the event as they were before any consume, or
+    /// <see langword="null"/> only when <see cref="Reason"/> is
+    /// <see cref="VerifyReasons.NotFound"/>.
+    /// </summary>
+    public EventRead? Read { get; }
 
     /// <inheritdoc/>
     public override string ToString() => "VerifyResult[ok=" + Ok + ", reason=" + Reason + "]";

@@ -7,10 +7,10 @@ namespace Fingerly;
 /// <para>
 /// Two kinds of identifier share this vocabulary: signal groups, such as
 /// <see cref="Vpn"/>, and the signals scored under them, such as
-/// <see cref="VpnPublic"/>. <see cref="EventTrigger.Signal"/> carries the
-/// signal and <see cref="EventTrigger.Group"/> its group; the keys of
-/// <see cref="Checks"/> are groups. Many groups have a single signal of the
-/// same name, such as <see cref="Tor"/> or <see cref="DeviceFarm"/>.
+/// <see cref="VpnPublic"/>. The keys of <see cref="EventSignals"/> are groups,
+/// and <see cref="EventFiredSignal.Signal"/> names a signal that counted in
+/// one. Many groups have a single signal of the same name, such as
+/// <see cref="Tor"/> or <see cref="DeviceFarm"/>.
 /// </para>
 /// <para>
 /// The properties stay plain strings, so a signal the server adds after this
@@ -19,7 +19,7 @@ namespace Fingerly;
 /// not listed here.
 /// </para>
 /// <code>
-/// bool overVpn = ev.Triggers.Any(t => t.Group == Signals.Vpn);
+/// bool relayed = ev.Signals?.Vpn?.Fired.Any(f => f.Signal == Signals.VpnRelay) == true;
 /// </code>
 /// </remarks>
 public static class Signals
@@ -159,11 +159,11 @@ public static class Signals
     /// <summary>Group and signal: a proxy intercepting the app's own TLS.</summary>
     public const string MitmAttack = "mitm_attack";
 
-    /// <summary>Group: an instrumentation framework is attached to the process.</summary>
-    public const string FridaDetected = "frida_detected";
+    /// <summary>Group: an instrumentation toolkit is attached to the app's process.</summary>
+    public const string InstrumentationDetected = "instrumentation_detected";
 
-    /// <summary>Signal: an instrumentation framework attached to the process.</summary>
-    public const string Frida = "frida";
+    /// <summary>Signal: an instrumentation toolkit attached to the app's process.</summary>
+    public const string Instrumentation = "instrumentation";
 
     /// <summary>Group: the runtime was edited, claims an identity it does not have, or reused a freshness ticket.</summary>
     public const string BrowserTampering = "browser_tampering";

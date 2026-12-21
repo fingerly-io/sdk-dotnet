@@ -9,8 +9,7 @@ namespace Fingerly.Tests;
 public class EventsServiceTest
 {
     private const string SecretKey = "fly_sk_staging_abc123";
-    private const string EventJson =
-        """{"request_id":"r1","visitor_id":"v1","occurred_at":"2026-01-02T03:04:05Z","extra":1}""";
+    private static readonly string EventJson = Fixtures.EventRead(ev => ev["extra"] = 1);
     private const string NotFound =
         """{"error":{"code":"event_not_found"},"request_id":"trace"}""";
 
@@ -20,53 +19,95 @@ public class EventsServiceTest
         await using TestApi api = await TestApi.RespondAsync(200, EventJson);
         using FingerlyClient fingerly = Client(api);
 
-        Event stored = await fingerly.Events.GetAsync("r1");
+        EventRead read = await fingerly.Events.GetAsync("r1");
 
-        // A field this SDK does not know about is still reachable.
-        Assert.Equal(1, stored.Raw.GetProperty("extra").GetInt32());
+        // A key this SDK does not know about is still reachable, on the event
+        // and on the whole body.
+        Assert.Equal(1, read.Event.Raw.GetProperty("extra").GetInt32());
+        Assert.Equal(1, read.Raw.GetProperty("event").GetProperty("extra").GetInt32());
     }
 
     [Fact]
-    public async Task ExposesTheProjectId()
+    public async Task ReadsTheEventAndWhatTheReadAddsBesideIt()
     {
-        await using TestApi api = await TestApi.RespondAsync(
-            200,
-            """{"request_id":"r1","visitor_id":"v1","occurred_at":"2026-01-02T03:04:05Z","project_id":"0199a963-e400-7000-8000-0000000000a1"}""");
+        await using TestApi api = await TestApi.RespondAsync(200, Fixtures.Named("event_read_archived").Json);
         using FingerlyClient fingerly = Client(api);
 
-        Event stored = await fingerly.Events.GetAsync("r1");
+        EventRead read = await fingerly.Events.GetAsync("r1");
 
-        Assert.Equal("0199a963-e400-7000-8000-0000000000a1", stored.ProjectId);
+        Assert.Equal("01a0a7f2-8b61-7d05-a3c9-1e4f7a2b6c80", read.Event.ProjectId);
+        Assert.True(read.HasDocument);
+        Assert.Equal(new DateTimeOffset(2026, 9, 17, 12, 1, 0, TimeSpan.Zero), read.ConsumedAt);
+        Assert.Equal(System.Text.Json.JsonValueKind.Object, read.Document?.ValueKind);
     }
 
     [Fact]
-    public async Task DecodesAnEventWithoutAProjectId()
+    public async Task ReadsEveryPartOfTheEvent()
     {
-        // Servers older than projects do not send the field.
-        await using TestApi api = await TestApi.RespondAsync(200, EventJson);
+        await using TestApi api = await TestApi.RespondAsync(200, Fixtures.EventRead());
         using FingerlyClient fingerly = Client(api);
 
-        Event stored = await fingerly.Events.GetAsync("r1");
+        EventObject ev = (await fingerly.Events.GetAsync("r1")).Event;
 
-        Assert.Equal("r1", stored.RequestId);
-        Assert.Null(stored.ProjectId);
+        Assert.Equal(new DateTimeOffset(2026, 9, 16, 9, 41, 12, 482, TimeSpan.Zero), ev.OccurredAt);
+        Assert.Equal(Environments.Production, ev.Environment);
+        Assert.Equal("checkout:8412", ev.Tag);
+        Assert.Equal(EventStates.Enriched, ev.State);
+        Assert.Null(ev.StateReason);
+        Assert.Equal("/checkout", ev.Page?.Path);
+        Assert.Equal("X9pL2mRc7KvT4bQw8NdF", ev.Visitor.Id);
+        Assert.True(ev.Visitor.Identifiable);
+        Assert.Equal(96, ev.Visitor.Confidence);
+        Assert.Equal(new DateTimeOffset(2026, 9, 2, 18, 7, 51, 204, TimeSpan.Zero), ev.Visitor.FirstSeenAt);
+        Assert.Equal(12, ev.Risk?.Score);
+        Assert.Equal(SuspectLevels.Low, ev.Risk?.Level);
+        Assert.Equal(40, ev.Risk?.Threshold);
+        EventSignalGroup bot = Assert.IsType<EventSignalGroup>(ev.Signals?.Bot);
+        Assert.Equal(CheckResults.Found, bot.Result);
+        Assert.Equal(Confidences.Medium, bot.Confidence);
+        EventFiredSignal fired = Assert.Single(bot.Fired);
+        Assert.Equal(Signals.Automation, fired.Signal);
+        Assert.Equal(12, fired.Weight);
+        Assert.Equal(Platforms.Web, ev.Device.Platform);
+        Assert.Equal(DeviceKinds.Desktop, ev.Device.Kind);
+        Assert.Equal(OperatingSystems.MacOs, ev.Device.Os);
+        Assert.Equal(Browsers.Chrome, ev.Device.Agent?.Name);
+        Assert.Equal(SdkPlatforms.Web, ev.Sdk.Platform);
+        Assert.Equal(64502, ev.Network?.Asn?.Number);
+        Assert.Equal("DE", ev.Network?.Location?.CountryCode);
+        Assert.Equal(AnonymityNetworks.None, ev.Network?.Anonymity);
+        Assert.Equal(3, ev.Velocity?.Minutes5.Events);
+        Assert.Equal(310, ev.Velocity?.Hours24.IpEvents);
+        Assert.Equal(6, ev.Velocity?.Hours24.DistinctNetworks);
+        Assert.Equal(4, ev.Velocity?.Hours24.DistinctCountries);
     }
 
     [Fact]
-    public async Task NullListEntriesNeverReachTheApplication()
+    public async Task RefusesAnEventWithoutARequiredKey()
     {
-        // Rows and Triggers are declared as holding no null; a JSON null
-        // entry is dropped rather than handed to a loop that reads it.
-        await using TestApi api = await TestApi.RespondAsync(
-            200,
-            """{"rows":[null,{"request_id":"r1","occurred_at":"2026-01-02T03:04:05Z","triggers":[null,{"signal":"vpn","weight":10},null]}],"page":1,"page_size":2}""");
+        await using TestApi api = await TestApi.RespondAsync(200, Fixtures.EventRead(ev => ev.Remove("project_id")));
         using FingerlyClient fingerly = Client(api);
 
-        EventPage page = await fingerly.Events.ListAsync();
+        FingerlyException refused = await Assert.ThrowsAsync<FingerlyException>(() => fingerly.Events.GetAsync("r1"));
 
-        Event row = Assert.Single(page.Rows);
-        EventTrigger trigger = Assert.Single(row.Triggers);
-        Assert.Equal(10, trigger.Weight);
+        Assert.Equal("Fingerly API returned an unexpected EventRead", refused.Message);
+    }
+
+    [Fact]
+    public async Task KeepsEachRowsOwnBody()
+    {
+        await using TestApi api = await TestApi.RespondAsync(200, Fixtures.Named("event_list").Json);
+        using FingerlyClient fingerly = Client(api);
+
+        EventList list = await fingerly.Events.ListAsync();
+
+        Assert.Equal(2, list.Rows.Count);
+        foreach (EventObject row in list.Rows)
+        {
+            Assert.Equal(row.RequestId, row.Raw.GetProperty("request_id").GetString());
+            Assert.False(row.Raw.TryGetProperty("rows", out _));
+        }
+        Assert.Equal(2, list.Raw.GetProperty("rows").GetArrayLength());
     }
 
     [Fact]

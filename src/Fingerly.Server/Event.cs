@@ -6,471 +6,754 @@ using System.Text.Json.Serialization;
 
 namespace Fingerly;
 
-/// <summary>One signal that contributed to an event's suspect score, with the group it was scored under.</summary>
+/// <summary>
+/// One identification: what <see cref="EventsService.GetAsync"/> and
+/// <see cref="EventsService.ListAsync"/> return, and the data of the
+/// <c>identification.completed</c> and <c>visitor.suspect</c> webhooks.
+/// </summary>
 /// <remarks>
-/// An event carries one trigger per signal, so two signals of one group are
-/// two triggers. Compare <see cref="Group"/> to ask about a group, such as
-/// <see cref="Signals.Vpn"/>, and <see cref="Signal"/> to ask about one signal.
+/// <para>
+/// Every key is always sent. A key with no value is
+/// <see langword="null"/>: <see cref="Risk"/> and <see cref="Signals"/> on an
+/// event that was not scored, <see cref="Network"/> when the request had no
+/// usable address, <see cref="Velocity"/> when nothing was counted. A body
+/// missing a key, or holding <see langword="null"/> where this type has no
+/// null, is refused as a <see cref="FingerlyException"/>.
+/// </para>
+/// <para>
+/// Every value from a closed set, such as <see cref="State"/> or
+/// <see cref="EventVisitor.Kind"/>, stays a string, so a value the API adds
+/// later still reads; compare it with the named values, such as
+/// <see cref="EventStates"/>, and keep a default branch. A key the API adds
+/// later is reachable through <see cref="Raw"/>.
+/// </para>
+/// <code>
+/// if (ev.Risk is null) return "unscored";
+/// if (ev.Risk.Level == SuspectLevels.High) return "review";
+/// if (ev.Signals?.Vpn?.Result == CheckResults.Found) return "step-up";
+/// </code>
 /// </remarks>
-public sealed class EventTrigger
+public sealed class EventObject : IJsonOnDeserialized
 {
-    /// <summary>Hardware attestation failed cryptographic, chain, replay or ownership verification.</summary>
-    public const string SignalAttestationFailed = Signals.AttestationFailed;
+    /// <summary>The identification's id, a UUIDv7: what <see cref="EventsService.GetAsync"/> reads.</summary>
+    [JsonPropertyName("request_id")]
+    [JsonRequired]
+    public string RequestId { get; init; } = string.Empty;
 
-    /// <summary>Native device could have offered hardware attestation proof and did not.</summary>
-    public const string SignalAttestationMissing = Signals.AttestationMissing;
+    /// <summary>The project of the key that sent the report, a UUID.</summary>
+    [JsonPropertyName("project_id")]
+    [JsonRequired]
+    public string ProjectId { get; init; } = string.Empty;
 
-    /// <summary>Unproven or rejected native report naming an install an attested key owns.</summary>
-    public const string SignalAttestationDowngrade = Signals.AttestationDowngrade;
+    /// <summary>When the identification happened, in UTC.</summary>
+    [JsonPropertyName("occurred_at")]
+    [JsonRequired]
+    public DateTimeOffset OccurredAt { get; init; }
 
-    /// <summary>Reported hardware, OS or runtime realms contradict each other.</summary>
-    public const string SignalDeviceInconsistent = Signals.DeviceInconsistent;
+    /// <summary>
+    /// The environment of the key that sent the report: <c>production</c>,
+    /// <c>staging</c> or <c>development</c>. See <see cref="Environments"/>.
+    /// </summary>
+    [JsonPropertyName("environment")]
+    [JsonRequired]
+    public string Environment { get; init; } = string.Empty;
 
-    /// <summary>Evidence a report always carries is missing: a required native security source or the web worker-realm cross-check.</summary>
-    public const string SignalReportIncomplete = Signals.ReportIncomplete;
+    /// <summary>
+    /// The page origin a browser sent, such as <c>https://shop.example.com</c>.
+    /// <see langword="null"/> when there was none, as from an app.
+    /// </summary>
+    [JsonPropertyName("origin")]
+    [JsonRequired]
+    public string? Origin { get; init; }
 
-    /// <summary>Native security source ran but lists probes that threw, were denied or timed out.</summary>
-    public const string SignalProbeErrors = Signals.ProbeErrors;
+    /// <summary>The tag the SDK was given, echoed back. <see langword="null"/> when none was set.</summary>
+    [JsonPropertyName("tag")]
+    [JsonRequired]
+    public string? Tag { get; init; }
 
-    /// <summary>Browser report without <c>Sec-Fetch-*</c> headers from a browser that always sends them.</summary>
-    public const string SignalFetchMetadataMissing = Signals.FetchMetadataMissing;
+    /// <summary>
+    /// <c>enriched</c>, or <c>unavailable</c> when the address could not be
+    /// looked up. See <see cref="EventStates"/>.
+    /// </summary>
+    [JsonPropertyName("state")]
+    [JsonRequired]
+    public string State { get; init; } = string.Empty;
 
-    /// <summary>Browser report that carried no single-use freshness ticket.</summary>
-    public const string SignalWebTicketMissing = Signals.WebTicketMissing;
+    /// <summary>
+    /// Why the event is unavailable, as a short stable token. See
+    /// <see cref="StateReasons"/>. <see langword="null"/> when
+    /// <see cref="State"/> is <see cref="EventStates.Enriched"/>.
+    /// </summary>
+    [JsonPropertyName("state_reason")]
+    [JsonRequired]
+    public string? StateReason { get; init; }
 
-    /// <summary>Browser report whose freshness ticket did not verify: bad signature, another key's or origin's, expired, or already used.</summary>
-    public const string SignalWebTicketInvalid = Signals.WebTicketInvalid;
+    /// <summary>The page the report came from. <see langword="null"/> when the report named none.</summary>
+    [JsonPropertyName("page")]
+    [JsonRequired]
+    public EventPage? Page { get; init; }
 
-    /// <summary>Runtime code or natives were patched or tampered with.</summary>
-    public const string SignalTampering = Signals.Tampering;
+    /// <summary>Who the visitor is. Never null.</summary>
+    [JsonPropertyName("visitor")]
+    [JsonRequired]
+    public EventVisitor Visitor { get; init; } = null!;
 
-    /// <summary>Browser tampering signal group key on stored event rows.</summary>
-    public const string SignalBrowserTampering = Signals.BrowserTampering;
+    /// <summary>
+    /// The score and its level. <see langword="null"/> when the event was not
+    /// scored, which must never be read as a score of 0.
+    /// </summary>
+    [JsonPropertyName("risk")]
+    [JsonRequired]
+    public EventRisk? Risk { get; init; }
 
-    /// <summary>TLS chain anchored at a non-WebPKI or user-installed root authority.</summary>
-    public const string SignalCustomRootCa = Signals.CustomRootCa;
+    /// <summary>
+    /// Every signal group and what it found. <see langword="null"/> when the
+    /// event was not scored.
+    /// </summary>
+    [JsonPropertyName("signals")]
+    [JsonRequired]
+    public EventSignals? Signals { get; init; }
 
-    /// <summary>Managed Android work profile or secondary OS user profile without cloner indicators.</summary>
-    public const string SignalSecondaryUserProfile = Signals.SecondaryUserProfile;
+    /// <summary>What the report came from. Never null.</summary>
+    [JsonPropertyName("device")]
+    [JsonRequired]
+    public EventDevice Device { get; init; } = null!;
 
-    /// <summary>The v3 anti-spoofing signal identifiers.</summary>
-    public static IReadOnlyList<string> V3Signals { get; } = new[]
+    /// <summary>The SDK that sent the report and the key it used. Never null.</summary>
+    [JsonPropertyName("sdk")]
+    [JsonRequired]
+    public EventSdk Sdk { get; init; } = null!;
+
+    /// <summary>What is known about the address. <see langword="null"/> when the address was unusable.</summary>
+    [JsonPropertyName("network")]
+    [JsonRequired]
+    public EventNetwork? Network { get; init; }
+
+    /// <summary>
+    /// How often this visitor and this address were identified, over three
+    /// windows. <see langword="null"/> when nothing was counted.
+    /// </summary>
+    [JsonPropertyName("velocity")]
+    [JsonRequired]
+    public EventVelocity? Velocity { get; init; }
+
+    /// <summary>
+    /// The event object exactly as it arrived, so a key the API adds after
+    /// this SDK was released is reachable without an upgrade.
+    /// </summary>
+    [JsonIgnore]
+    public JsonElement Raw { get; internal set; }
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized()
     {
-        SignalAttestationFailed,
-        SignalAttestationDowngrade,
-        SignalDeviceInconsistent,
-        SignalReportIncomplete,
-        SignalProbeErrors,
-        SignalFetchMetadataMissing,
-        SignalWebTicketMissing,
-        SignalWebTicketInvalid,
-        SignalTampering,
-        SignalCustomRootCa,
-        SignalSecondaryUserProfile,
-    };
+        Decode.Present(RequestId, "request_id");
+        Decode.Present(ProjectId, "project_id");
+        Decode.Present(Environment, "environment");
+        Decode.Present(State, "state");
+        Decode.Present(Visitor, "visitor");
+        Decode.Present(Device, "device");
+        Decode.Present(Sdk, "sdk");
+    }
 
-    /// <summary>
-    /// The signal, such as <c>vpn_public</c>, <c>tampering</c> or
-    /// <c>attestation_failed</c>; <see cref="Group"/> is its group. Some
-    /// names are both a signal and a group, such as <c>device_farm</c>. See
-    /// <see cref="Signals"/>.
-    /// </summary>
-    [JsonPropertyName("signal")]
-    public string? Signal { get; init; }
-
-    /// <summary>
-    /// The group the signal was scored under, such as <c>vpn</c>, or
-    /// <see langword="null"/> when the server did not send it. See
-    /// <see cref="Signals"/>.
-    /// </summary>
-    [JsonPropertyName("group")]
-    public string? Group { get; init; }
-
-    /// <summary>The signal's weight in this score.</summary>
-    [JsonPropertyName("weight")]
-    public int Weight { get; init; }
-
-    /// <summary><c>low</c>, <c>medium</c> or <c>high</c>. See <see cref="Confidences"/>.</summary>
-    [JsonPropertyName("confidence")]
-    public string? Confidence { get; init; }
+    /// <summary>Reads one event object out of a tree, keeping the tree as <see cref="Raw"/>.</summary>
+    /// <exception cref="FingerlyException">The tree is not an event object.</exception>
+    internal static EventObject Read(JsonElement tree)
+    {
+        EventObject value = Json.Read(tree, FingerlyJsonContext.Default.EventObject);
+        value.Raw = tree;
+        return value;
+    }
 
     /// <inheritdoc/>
     public override string ToString() =>
-        "EventTrigger[" + (Group is null ? string.Empty : Group + "/") + Signal + "=" + Weight + "]";
+        "EventObject[requestId=" + RequestId + ", visitorId=" + Visitor?.Id + "]";
 }
 
-/// <summary>
-/// The AI agent behind an event whose <see cref="Event.VisitorKind"/> is
-/// <see cref="VisitorKinds.AiBot"/>.
-/// </summary>
-/// <remarks>
-/// The <see cref="Verification"/> result is
-/// <see cref="AiVerificationResults.Pass"/> (confirmed to come from the
-/// operator it names), <see cref="AiVerificationResults.Fail"/> (the name is
-/// borrowed: the request did not come from that operator) or
-/// <see cref="AiVerificationResults.NotAttempted"/> with method
-/// <see cref="AiVerificationMethods.None"/> (it could not be confirmed; the
-/// name is only the client's claim). The method names which check confirmed
-/// it. Code compares <see cref="Id"/> and <see cref="Provider"/>
-/// with <see cref="AiAgentIds"/> and <see cref="AiProviders"/>, never
-/// <see cref="Name"/>, <see cref="ProviderName"/> or <see cref="Event.Agent"/>.
-/// <see cref="Id"/>, <see cref="Provider"/>, <see cref="Purpose"/>,
-/// <see cref="Runtime"/> and the verification values are plain strings, so a
-/// value the API adds later still reads.
-/// </remarks>
-public sealed class AiAgent
+/// <summary>The page a report came from.</summary>
+public sealed class EventPage : IJsonOnDeserialized
+{
+    /// <summary>The page's host, such as <c>shop.example.com</c>.</summary>
+    [JsonPropertyName("host")]
+    [JsonRequired]
+    public string Host { get; init; } = string.Empty;
+
+    /// <summary>The page's path; <c>/</c> when the report named only a host.</summary>
+    [JsonPropertyName("path")]
+    [JsonRequired]
+    public string Path { get; init; } = string.Empty;
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        Decode.Present(Host, "page.host");
+        Decode.Present(Path, "page.path");
+    }
+
+    /// <inheritdoc/>
+    public override string ToString() => "EventPage[" + Host + Path + "]";
+}
+
+/// <summary>Who an event's visitor is.</summary>
+public sealed class EventVisitor : IJsonOnDeserialized
 {
     /// <summary>
-    /// The agent's fixed identifier, such as <c>gptbot</c> or
-    /// <c>chatgpt-agent</c>: the value code compares, against
-    /// <see cref="AiAgentIds"/>. Present when <see cref="Declared"/> is true,
-    /// otherwise null.
+    /// Who this visitor is, stable across their visits.
+    /// <see langword="null"/> when <see cref="Identifiable"/> is false.
     /// </summary>
-    /// <remarks>
-    /// It names the agent's claim, so a decision to let an agent in also
-    /// checks that <see cref="AiVerification.Result"/> is
-    /// <see cref="AiVerificationResults.Pass"/>.
-    /// </remarks>
     [JsonPropertyName("id")]
+    [JsonRequired]
     public string? Id { get; init; }
 
     /// <summary>
-    /// The agent's name as its operator writes it, such as <c>GPTBot</c> or
-    /// <c>ChatGPT agent</c>. Display text that can change: compare
+    /// <c>human</c>, <c>ai_bot</c>, <c>automation</c> or <c>search_crawler</c>.
+    /// See <see cref="VisitorKinds"/>.
+    /// </summary>
+    [JsonPropertyName("kind")]
+    [JsonRequired]
+    public string Kind { get; init; } = string.Empty;
+
+    /// <summary>False when the report carried too little to identify anyone.</summary>
+    [JsonPropertyName("identifiable")]
+    [JsonRequired]
+    public bool Identifiable { get; init; }
+
+    /// <summary>
+    /// Whether this is the first time this visitor has been seen; false when
+    /// <see cref="Identifiable"/> is false.
+    /// </summary>
+    [JsonPropertyName("is_new")]
+    [JsonRequired]
+    public bool IsNew { get; init; }
+
+    /// <summary>
+    /// How sure the identification is, 0 to 100; 0 when
+    /// <see cref="Identifiable"/> is false.
+    /// </summary>
+    [JsonPropertyName("confidence")]
+    [JsonRequired]
+    public int Confidence { get; init; }
+
+    /// <summary>
+    /// When this visitor was first seen. <see langword="null"/> when
+    /// <see cref="Identifiable"/> is false or the time was not recorded.
+    /// </summary>
+    [JsonPropertyName("first_seen_at")]
+    [JsonRequired]
+    public DateTimeOffset? FirstSeenAt { get; init; }
+
+    /// <summary>
+    /// When this visitor was seen before this event. <see langword="null"/>
+    /// on a first visit (<see cref="IsNew"/> is true), when
+    /// <see cref="Identifiable"/> is false, or when the time was not recorded.
+    /// </summary>
+    [JsonPropertyName("last_seen_at")]
+    [JsonRequired]
+    public DateTimeOffset? LastSeenAt { get; init; }
+
+    /// <summary>
+    /// The AI agent, when <see cref="Kind"/> is <see cref="VisitorKinds.AiBot"/>.
+    /// <see langword="null"/> otherwise.
+    /// </summary>
+    [JsonPropertyName("ai")]
+    [JsonRequired]
+    public EventAi? Ai { get; init; }
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized() => Decode.Present(Kind, "visitor.kind");
+
+    /// <inheritdoc/>
+    public override string ToString() =>
+        "EventVisitor[id=" + Id + ", kind=" + Kind + ", identifiable=" + (Identifiable ? "true" : "false") + "]";
+}
+
+/// <summary>
+/// The AI agent behind a visitor whose <see cref="EventVisitor.Kind"/> is
+/// <see cref="VisitorKinds.AiBot"/>.
+/// </summary>
+/// <remarks>
+/// Code compares <see cref="Id"/> and <see cref="Provider"/> with
+/// <see cref="AiAgentIds"/> and <see cref="AiProviders"/>, never
+/// <see cref="Name"/> or <see cref="ProviderName"/>, which are display text.
+/// An identifier names the agent's claim, so a decision to let an agent in
+/// also checks that <see cref="EventAiVerification.Result"/> is
+/// <see cref="AiVerificationResults.Pass"/>.
+/// <code>
+/// if (ev.Visitor.Ai?.Id == AiAgentIds.ChatgptAgent
+///     &amp;&amp; ev.Visitor.Ai.Verification.Result == AiVerificationResults.Pass)
+/// {
+///     // OpenAI's agent, verified
+/// }
+/// </code>
+/// </remarks>
+public sealed class EventAi : IJsonOnDeserialized
+{
+    /// <summary>
+    /// The agent's fixed identifier, such as <c>chatgpt-agent</c>: the value
+    /// to compare, against <see cref="AiAgentIds"/>. <see langword="null"/>
+    /// when <see cref="Declared"/> is false.
+    /// </summary>
+    [JsonPropertyName("id")]
+    [JsonRequired]
+    public string? Id { get; init; }
+
+    /// <summary>
+    /// The agent's name as its operator writes it. Display text: compare
     /// <see cref="Id"/> instead.
     /// </summary>
     [JsonPropertyName("name")]
-    public string? Name { get; init; }
+    [JsonRequired]
+    public string Name { get; init; } = string.Empty;
 
     /// <summary>
-    /// The fixed identifier of the company that operates the agent, such as
-    /// <c>openai</c>, <c>anthropic</c> or <c>google</c>: the value code
-    /// compares, against <see cref="AiProviders"/>. Present when
-    /// <see cref="Declared"/> is true, otherwise null.
+    /// The fixed identifier of the company behind the agent, such as
+    /// <c>openai</c>: the value to compare, against <see cref="AiProviders"/>.
+    /// <see langword="null"/> when <see cref="Declared"/> is false.
     /// </summary>
     [JsonPropertyName("provider")]
+    [JsonRequired]
     public string? Provider { get; init; }
 
     /// <summary>
-    /// The company's name as it writes it, such as <c>OpenAI</c>. Display
-    /// text: compare <see cref="Provider"/> instead.
+    /// The company's name as it writes it. Display text: compare
+    /// <see cref="Provider"/> instead.
     /// </summary>
     [JsonPropertyName("provider_name")]
-    public string? ProviderName { get; init; }
+    [JsonRequired]
+    public string ProviderName { get; init; } = string.Empty;
 
     /// <summary>
     /// What the operator says the traffic is for: <c>training</c>,
     /// <c>search</c>, <c>user_fetch</c> or <c>agent</c>. See <see cref="AiPurposes"/>.
     /// </summary>
     [JsonPropertyName("purpose")]
-    public string? Purpose { get; init; }
+    [JsonRequired]
+    public string Purpose { get; init; } = string.Empty;
 
     /// <summary>
     /// Where the agent runs: <c>provider_cloud</c>, <c>hosted_browser</c> or
     /// <c>user_device</c>. See <see cref="AiRuntimes"/>.
     /// </summary>
     [JsonPropertyName("runtime")]
-    public string? Runtime { get; init; }
+    [JsonRequired]
+    public string Runtime { get; init; } = string.Empty;
 
     /// <summary>True when the agent named itself.</summary>
     [JsonPropertyName("declared")]
+    [JsonRequired]
     public bool Declared { get; init; }
 
-    /// <summary>Whether the agent's claimed identity was confirmed, and by which check.</summary>
+    /// <summary>How the agent's claimed identity was checked, and what that found. Never null.</summary>
     [JsonPropertyName("verification")]
-    public AiVerification? Verification { get; init; }
+    [JsonRequired]
+    public EventAiVerification Verification { get; init; } = null!;
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        Decode.Present(Name, "visitor.ai.name");
+        Decode.Present(ProviderName, "visitor.ai.provider_name");
+        Decode.Present(Purpose, "visitor.ai.purpose");
+        Decode.Present(Runtime, "visitor.ai.runtime");
+        Decode.Present(Verification, "visitor.ai.verification");
+    }
 
     /// <inheritdoc/>
     public override string ToString() =>
-        "AiAgent[id=" + Id + ", name=" + Name + ", provider=" + Provider + ", purpose=" + Purpose + "]";
+        "EventAi[id=" + Id + ", name=" + Name + ", provider=" + Provider + ", purpose=" + Purpose + "]";
 }
 
-/// <summary>Whether an <see cref="AiAgent"/>'s claimed identity was confirmed, and by which check.</summary>
-public sealed class AiVerification
+/// <summary>How an <see cref="EventAi"/>'s claimed identity was checked.</summary>
+public sealed class EventAiVerification : IJsonOnDeserialized
 {
     /// <summary>
-    /// <c>signature</c>, <c>ip_list</c>, <c>reverse_dns</c> or <c>none</c>.
-    /// See <see cref="AiVerificationMethods"/>.
+    /// Which check confirmed the claim: <c>signature</c>, <c>ip_list</c>,
+    /// <c>reverse_dns</c>, or <c>none</c>. See <see cref="AiVerificationMethods"/>.
     /// </summary>
     [JsonPropertyName("method")]
-    public string? Method { get; init; }
+    [JsonRequired]
+    public string Method { get; init; } = string.Empty;
 
     /// <summary>
     /// <c>pass</c>, <c>fail</c> or <c>not_attempted</c>. See
     /// <see cref="AiVerificationResults"/>.
     /// </summary>
     [JsonPropertyName("result")]
-    public string? Result { get; init; }
+    [JsonRequired]
+    public string Result { get; init; } = string.Empty;
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        Decode.Present(Method, "visitor.ai.verification.method");
+        Decode.Present(Result, "visitor.ai.verification.result");
+    }
 
     /// <inheritdoc/>
     public override string ToString() =>
-        "AiVerification[method=" + Method + ", result=" + Result + "]";
+        "EventAiVerification[method=" + Method + ", result=" + Result + "]";
+}
+
+/// <summary>An event's score, its level and the threshold that banded it.</summary>
+public sealed class EventRisk : IJsonOnDeserialized
+{
+    /// <summary>The weighted sum of the signals that counted, 0 to 65,535.</summary>
+    [JsonPropertyName("score")]
+    [JsonRequired]
+    public int Score { get; init; }
+
+    /// <summary>
+    /// <c>low</c>, <c>medium</c> or <c>high</c>, against the project's
+    /// threshold. See <see cref="SuspectLevels"/>.
+    /// </summary>
+    [JsonPropertyName("level")]
+    [JsonRequired]
+    public string Level { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The project's threshold the level was set against.
+    /// <see langword="null"/> on an event recorded before it was kept.
+    /// </summary>
+    [JsonPropertyName("threshold")]
+    [JsonRequired]
+    public int? Threshold { get; init; }
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized() => Decode.Present(Level, "risk.level");
+
+    /// <inheritdoc/>
+    [SuppressMessage(
+        "Globalization",
+        "CA1305:Specify IFormatProvider",
+        Justification = "Diagnostic text, not a formatted value a caller parses.")]
+    public override string ToString() => "EventRisk[score=" + Score + ", level=" + Level + "]";
+}
+
+/// <summary>What an event's report came from.</summary>
+public sealed class EventDevice : IJsonOnDeserialized
+{
+    /// <summary>
+    /// What the report was scored as: <c>web</c>, <c>android</c> or
+    /// <c>ios</c>. See <see cref="Platforms"/>. <see cref="EventSdk.Platform"/>
+    /// names the SDK, which can be a bridge.
+    /// </summary>
+    [JsonPropertyName("platform")]
+    [JsonRequired]
+    public string Platform { get; init; } = string.Empty;
+
+    /// <summary>
+    /// <c>desktop</c>, <c>mobile</c>, <c>tablet</c> or <c>server</c>. See
+    /// <see cref="DeviceKinds"/>. <see langword="null"/> when unknown.
+    /// </summary>
+    [JsonPropertyName("kind")]
+    [JsonRequired]
+    public string? Kind { get; init; }
+
+    /// <summary>
+    /// The operating system, without a release. See
+    /// <see cref="OperatingSystems"/>. <see langword="null"/> when unknown.
+    /// </summary>
+    [JsonPropertyName("os")]
+    [JsonRequired]
+    public string? Os { get; init; }
+
+    /// <summary>The browser or app that sent the report. <see langword="null"/> when unknown.</summary>
+    [JsonPropertyName("agent")]
+    [JsonRequired]
+    public EventDeviceAgent? Agent { get; init; }
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized() => Decode.Present(Platform, "device.platform");
+
+    /// <inheritdoc/>
+    public override string ToString() => "EventDevice[platform=" + Platform + ", os=" + Os + "]";
+}
+
+/// <summary>The browser or app that sent a report.</summary>
+public sealed class EventDeviceAgent : IJsonOnDeserialized
+{
+    /// <summary>
+    /// The browser or app by name, such as <c>Chrome</c> or <c>iOS App</c>.
+    /// See <see cref="Browsers"/>; it also names apps, so let any other value
+    /// through.
+    /// </summary>
+    [JsonPropertyName("name")]
+    [JsonRequired]
+    public string Name { get; init; } = string.Empty;
+
+    /// <summary>The browser's major version. <see langword="null"/> on an app.</summary>
+    [JsonPropertyName("version")]
+    [JsonRequired]
+    public string? Version { get; init; }
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized() => Decode.Present(Name, "device.agent.name");
+
+    /// <inheritdoc/>
+    public override string ToString() => "EventDeviceAgent[" + Name + " " + Version + "]";
+}
+
+/// <summary>The SDK that sent a report and the key it used.</summary>
+public sealed class EventSdk : IJsonOnDeserialized
+{
+    /// <summary>
+    /// The SDK that sent the report: <c>web</c>, <c>ios</c>, <c>android</c>,
+    /// or a bridge such as <c>react-native-ios</c>. See <see cref="SdkPlatforms"/>.
+    /// </summary>
+    [JsonPropertyName("platform")]
+    [JsonRequired]
+    public string Platform { get; init; } = string.Empty;
+
+    /// <summary>The SDK's version.</summary>
+    [JsonPropertyName("version")]
+    [JsonRequired]
+    public string Version { get; init; } = string.Empty;
+
+    /// <summary>The SDK key the report was sent with.</summary>
+    [JsonPropertyName("key_id")]
+    [JsonRequired]
+    public string KeyId { get; init; } = string.Empty;
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        Decode.Present(Platform, "sdk.platform");
+        Decode.Present(Version, "sdk.version");
+        Decode.Present(KeyId, "sdk.key_id");
+    }
+
+    /// <inheritdoc/>
+    public override string ToString() => "EventSdk[" + Platform + "/" + Version + "]";
+}
+
+/// <summary>What is known about a request's address.</summary>
+/// <remarks>
+/// <see cref="Anonymity"/> is what the address is. <see cref="EventObject.Signals"/>
+/// is what counted for the project. The two can differ: an address can be a
+/// <see cref="AnonymityNetworks.Vpn"/> while the project's weighting leaves
+/// the <see cref="Fingerly.Signals.Vpn"/> group not found.
+/// </remarks>
+public sealed class EventNetwork : IJsonOnDeserialized
+{
+    /// <summary>
+    /// The network the request came from: an IPv4 /24 or an IPv6 /40, such as
+    /// <c>203.0.113.0/24</c>. Fingerly never returns the address itself.
+    /// </summary>
+    [JsonPropertyName("ip_network")]
+    [JsonRequired]
+    public string IpNetwork { get; init; } = string.Empty;
+
+    /// <summary>The autonomous system announcing the address. <see langword="null"/> when unknown.</summary>
+    [JsonPropertyName("asn")]
+    [JsonRequired]
+    public EventAsn? Asn { get; init; }
+
+    /// <summary>The country the address is in. <see langword="null"/> when unknown.</summary>
+    [JsonPropertyName("location")]
+    [JsonRequired]
+    public EventLocation? Location { get; init; }
+
+    /// <summary>
+    /// The kind of anonymizing network the address belongs to: <c>tor</c>,
+    /// <c>relay</c>, <c>vpn</c>, <c>proxy</c> or <c>hosting</c>, or
+    /// <c>none</c> for an ordinary one. See <see cref="AnonymityNetworks"/>.
+    /// <see langword="null"/> when the address could not be classified.
+    /// </summary>
+    [JsonPropertyName("anonymity")]
+    [JsonRequired]
+    public string? Anonymity { get; init; }
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized() => Decode.Present(IpNetwork, "network.ip_network");
+
+    /// <inheritdoc/>
+    public override string ToString() => "EventNetwork[" + IpNetwork + ", anonymity=" + Anonymity + "]";
+}
+
+/// <summary>The autonomous system an address belongs to.</summary>
+public sealed class EventAsn
+{
+    /// <summary>The AS number, such as 3320.</summary>
+    [JsonPropertyName("number")]
+    [JsonRequired]
+    public long Number { get; init; }
+
+    /// <summary>The network's name. <see langword="null"/> when unknown.</summary>
+    [JsonPropertyName("name")]
+    [JsonRequired]
+    public string? Name { get; init; }
+
+    /// <inheritdoc/>
+    [SuppressMessage(
+        "Globalization",
+        "CA1305:Specify IFormatProvider",
+        Justification = "Diagnostic text, not a formatted value a caller parses.")]
+    public override string ToString() => "EventAsn[AS" + Number + " " + Name + "]";
+}
+
+/// <summary>The country an address is in.</summary>
+public sealed class EventLocation : IJsonOnDeserialized
+{
+    /// <summary>The ISO 3166-1 alpha-2 country code.</summary>
+    [JsonPropertyName("country_code")]
+    [JsonRequired]
+    public string CountryCode { get; init; } = string.Empty;
+
+    /// <summary>The country's English name.</summary>
+    [JsonPropertyName("country_name")]
+    [JsonRequired]
+    public string CountryName { get; init; } = string.Empty;
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        Decode.Present(CountryCode, "network.location.country_code");
+        Decode.Present(CountryName, "network.location.country_name");
+    }
+
+    /// <inheritdoc/>
+    public override string ToString() => "EventLocation[" + CountryCode + "]";
+}
+
+/// <summary>How often a visitor and an address were identified, over three windows.</summary>
+public sealed class EventVelocity : IJsonOnDeserialized
+{
+    /// <summary>The 5 minutes up to and including this event. Never null.</summary>
+    [JsonPropertyName("minutes_5")]
+    [JsonRequired]
+    public EventVelocityWindow Minutes5 { get; init; } = null!;
+
+    /// <summary>The hour up to and including this event. Never null.</summary>
+    [JsonPropertyName("hours_1")]
+    [JsonRequired]
+    public EventVelocityWindow Hours1 { get; init; } = null!;
+
+    /// <summary>The 24 hours up to and including this event. Never null.</summary>
+    [JsonPropertyName("hours_24")]
+    [JsonRequired]
+    public EventVelocityWindow Hours24 { get; init; } = null!;
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        Decode.Present(Minutes5, "velocity.minutes_5");
+        Decode.Present(Hours1, "velocity.hours_1");
+        Decode.Present(Hours24, "velocity.hours_24");
+    }
+}
+
+/// <summary>The four counts of one velocity window.</summary>
+/// <remarks>
+/// A count is <see langword="null"/> in all three windows when it was not
+/// counted, which is never the same as 0: the current event is always one of
+/// a counted window.
+/// </remarks>
+public sealed class EventVelocityWindow
+{
+    /// <summary>
+    /// Identifications of this visitor. <see langword="null"/> when the
+    /// visitor is not identifiable, or when not counted.
+    /// </summary>
+    [JsonPropertyName("events")]
+    [JsonRequired]
+    public int? Events { get; init; }
+
+    /// <summary>
+    /// Identifications from this address, by anyone. <see langword="null"/>
+    /// when <see cref="EventObject.Network"/> is null, or when not counted.
+    /// </summary>
+    [JsonPropertyName("ip_events")]
+    [JsonRequired]
+    public int? IpEvents { get; init; }
+
+    /// <summary>
+    /// Networks this visitor was seen from. <see langword="null"/> when the
+    /// visitor is not identifiable, the network is null, or when not counted.
+    /// </summary>
+    [JsonPropertyName("distinct_networks")]
+    [JsonRequired]
+    public int? DistinctNetworks { get; init; }
+
+    /// <summary>
+    /// Countries this visitor was seen from. <see langword="null"/> when the
+    /// visitor is not identifiable, the location is null, or when not counted.
+    /// </summary>
+    [JsonPropertyName("distinct_countries")]
+    [JsonRequired]
+    public int? DistinctCountries { get; init; }
 }
 
 /// <summary>
-/// A stored identification event.
+/// What <see cref="EventsService.GetAsync"/> returns: the event, and what the
+/// archive and the consume route add beside it.
 /// </summary>
-/// <remarks>
-/// <see cref="SuspectScore"/> is <see langword="null"/> when the request was
-/// not scored, which must not be read as zero: a visitor about whom nothing
-/// fired scores 0, while a submission that was never enriched has no score at
-/// all.
-/// </remarks>
-public sealed class Event
+public sealed class EventRead : IJsonOnDeserialized
 {
-    private readonly IReadOnlyList<EventTrigger>? _triggers;
-
-    /// <summary>The identification's id, a UUIDv7.</summary>
-    [JsonPropertyName("request_id")]
-    public string? RequestId { get; init; }
-
-    /// <summary>
-    /// The visitor the device was identified as, or <c>""</c> when the
-    /// submission was unidentifiable.
-    /// </summary>
-    [JsonPropertyName("visitor_id")]
-    public string? VisitorId { get; init; }
-
-    /// <summary>When the request arrived.</summary>
-    [JsonPropertyName("occurred_at")]
-    public DateTimeOffset OccurredAt { get; init; }
+    /// <summary>The identification. Never null.</summary>
+    [JsonPropertyName("event")]
+    [JsonRequired]
+    public EventObject Event { get; init; } = null!;
 
     /// <summary>
-    /// <c>enriched</c>, or <c>unavailable</c> when the network lookup could
-    /// not run. See <see cref="EventStates"/>.
+    /// Whether the archived submission can be read now: false in the seconds
+    /// after the identification, until it has been archived.
     /// </summary>
-    [JsonPropertyName("state")]
-    public string? State { get; init; }
-
-    /// <summary>Why enrichment did not happen, on an unavailable event.</summary>
-    [JsonPropertyName("reason")]
-    public string? Reason { get; init; }
-
-    /// <summary>
-    /// The deployment the event came from: <c>production</c>, <c>staging</c>
-    /// or <c>development</c>. See <see cref="Environments"/>.
-    /// </summary>
-    [JsonPropertyName("environment")]
-    public string? Environment { get; init; }
-
-    /// <summary>
-    /// The scoring profile applied. It differs from <see cref="SdkPlatform"/>:
-    /// react-native-ios reports itself as such and is scored as ios. See
-    /// <see cref="Platforms"/>.
-    /// </summary>
-    [JsonPropertyName("platform")]
-    public string? Platform { get; init; }
-
-    /// <summary>What the SDK called itself.</summary>
-    [JsonPropertyName("sdk_platform")]
-    public string? SdkPlatform { get; init; }
-
-    /// <summary>The SDK build that submitted the identification.</summary>
-    [JsonPropertyName("sdk_version")]
-    public string? SdkVersion { get; init; }
-
-    /// <summary>The browser origin the submission came from.</summary>
-    [JsonPropertyName("origin")]
-    public string? Origin { get; init; }
-
-    /// <summary>The host of the page that identified the visitor.</summary>
-    [JsonPropertyName("url_host")]
-    public string? UrlHost { get; init; }
-
-    /// <summary>The path of the page that identified the visitor.</summary>
-    [JsonPropertyName("url_path")]
-    public string? UrlPath { get; init; }
-
-    /// <summary>Your own reference, as the client sent it.</summary>
-    [JsonPropertyName("tag")]
-    public string? Tag { get; init; }
-
-    /// <summary>
-    /// The Fingerly project the event belongs to, a UUID. <see langword="null"/>
-    /// when the server predates projects and did not send it.
-    /// </summary>
-    [JsonPropertyName("project_id")]
-    public string? ProjectId { get; init; }
-
-    /// <summary>
-    /// The network the request came from: an IPv4 /24 or an IPv6 /40, such as
-    /// <c>203.0.113.0/24</c>. Fingerly never returns the address itself. Null
-    /// when absent.
-    /// </summary>
-    [JsonPropertyName("ip_network")]
-    public string? IpNetwork { get; init; }
-
-    /// <summary>The ISO 3166-1 alpha-2 country of that address.</summary>
-    [JsonPropertyName("country_code")]
-    public string? CountryCode { get; init; }
-
-    /// <summary>The country's name.</summary>
-    [JsonPropertyName("country_name")]
-    public string? CountryName { get; init; }
-
-    /// <summary>The autonomous system the address belongs to.</summary>
-    [JsonPropertyName("asn")]
-    public string? Asn { get; init; }
-
-    /// <summary>That autonomous system's name.</summary>
-    [JsonPropertyName("asn_name")]
-    public string? AsnName { get; init; }
-
-    /// <summary>
-    /// <c>tor</c>, <c>relay</c>, <c>vpn</c>, <c>proxy</c> or <c>hosting</c>
-    /// (see <see cref="AnonymityNetworks"/>). Absent on an ordinary consumer
-    /// connection, which is most of them.
-    /// </summary>
-    [JsonPropertyName("anonymity_network")]
-    public string? AnonymityNetwork { get; init; }
-
-    /// <summary>The browser or application name.</summary>
-    [JsonPropertyName("agent")]
-    public string? Agent { get; init; }
-
-    /// <summary>Its version.</summary>
-    [JsonPropertyName("agent_version")]
-    public string? AgentVersion { get; init; }
-
-    /// <summary>The operating system.</summary>
-    [JsonPropertyName("os")]
-    public string? Os { get; init; }
-
-    /// <summary>The kind of device, such as <c>desktop</c> or <c>mobile</c>. See <see cref="DeviceKinds"/>.</summary>
-    [JsonPropertyName("device_kind")]
-    public string? DeviceKind { get; init; }
-
-    /// <summary>The kind of visitor, such as <c>human</c> or <c>ai_bot</c>. See <see cref="VisitorKinds"/>.</summary>
-    [JsonPropertyName("visitor_kind")]
-    public string? VisitorKind { get; init; }
-
-    /// <summary>
-    /// The AI agent behind the event, present only when
-    /// <see cref="VisitorKind"/> is <see cref="VisitorKinds.AiBot"/> and
-    /// <see langword="null"/> otherwise; see <see cref="AiAgent.Verification"/>
-    /// for whether its name was confirmed.
-    /// </summary>
-    [JsonPropertyName("ai")]
-    public AiAgent? Ai { get; init; }
-
-    /// <summary>
-    /// The suspect score, or <see langword="null"/> when the request was not
-    /// scored. Never read <see langword="null"/> as 0; see
-    /// <see cref="IsScored"/>.
-    /// </summary>
-    [JsonPropertyName("suspect_score")]
-    public int? SuspectScore { get; init; }
-
-    /// <summary>
-    /// <c>low</c>, <c>medium</c> or <c>high</c> (see <see cref="SuspectLevels"/>).
-    /// Absent when not scored.
-    /// </summary>
-    [JsonPropertyName("suspect_level")]
-    public string? SuspectLevel { get; init; }
-
-    /// <summary>
-    /// The signals behind the score, one per signal. Never null; an event
-    /// about which nothing fired carries an empty list.
-    /// </summary>
-    [JsonPropertyName("triggers")]
-    public IReadOnlyList<EventTrigger> Triggers
-    {
-        get => _triggers ?? Array.Empty<EventTrigger>();
-        init => _triggers = Json.WithoutNulls(value);
-    }
-
-    /// <summary>
-    /// What each signal group concluded on this event, or
-    /// <see langword="null"/> when the event was not scored or the server did
-    /// not send it.
-    /// </summary>
-    [JsonPropertyName("checks")]
-    public Checks? Checks { get; init; }
-
-    /// <summary>
-    /// When this visitor was first and last seen in the project, or
-    /// <see langword="null"/> when unknown.
-    /// </summary>
-    [JsonPropertyName("visitor")]
-    public VisitorTimes? Visitor { get; init; }
-
-    /// <summary>
-    /// Identification counts for this visitor and this address over three
-    /// trailing windows, or <see langword="null"/> when unknown.
-    /// </summary>
-    [JsonPropertyName("velocity")]
-    public Velocity? Velocity { get; init; }
-
-    /// <summary>Whether the full submission was archived.</summary>
     [JsonPropertyName("has_document")]
+    [JsonRequired]
     public bool HasDocument { get; init; }
 
     /// <summary>
-    /// An allow-listed view of the archived submission: schema, request id,
-    /// time, SDK platform and version, IP network, IP classification (network,
-    /// city-level location, detections), risk, attestation and velocity. It
-    /// carries no raw signals, user agent or address. Present when
-    /// <see cref="HasDocument"/> is true and the archive could be read. Its
-    /// contents are deliberately opaque, not a public contract.
+    /// When the event was first consumed with
+    /// <see cref="EventsService.ConsumeAsync"/>. <see langword="null"/> while
+    /// it has not been.
+    /// </summary>
+    [JsonPropertyName("consumed_at")]
+    [JsonRequired]
+    public DateTimeOffset? ConsumedAt { get; init; }
+
+    /// <summary>
+    /// What Fingerly keeps of the submission: the scoring record and the IP
+    /// intelligence, with no raw signals, user agent or address.
+    /// <see langword="null"/> while <see cref="HasDocument"/> is false, or
+    /// when the archive could not answer in time. Its contents are
+    /// deliberately opaque, not a public contract.
     /// <see cref="AttestationStates"/>, <see cref="AttestationStatuses"/> and
     /// <see cref="AttestSkippedReasons"/> name the values of
     /// <c>attestation.state</c>, <c>attestation.status</c> and
     /// <c>attestation.attest_skipped</c>.
     /// </summary>
     [JsonPropertyName("document")]
+    [JsonRequired]
     public JsonElement? Document { get; init; }
 
-    /// <summary>
-    /// The response body exactly as it arrived, so a field the API adds after
-    /// this SDK was released is reachable without an upgrade.
-    /// </summary>
+    /// <summary>The response body exactly as it arrived.</summary>
     [JsonIgnore]
     public JsonElement Raw { get; internal set; }
 
-    /// <summary>
-    /// Whether the API assigned this event a suspect score.
-    /// </summary>
-    /// <remarks>
-    /// Prefer it to a null check: it states the question being asked.
-    /// </remarks>
-    [JsonIgnore]
-    public bool IsScored => SuspectScore.HasValue;
-
-    /// <summary>
-    /// Reads the suspect score, reporting whether the event was scored at all.
-    /// </summary>
-    /// <param name="score">The score, when there is one.</param>
-    /// <returns><see langword="true"/> when the event was scored.</returns>
-    public bool TryGetScore(out int score)
-    {
-        score = SuspectScore.GetValueOrDefault();
-        return SuspectScore.HasValue;
-    }
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized() => Decode.Present(Event, "event");
 
     /// <inheritdoc/>
     public override string ToString() =>
-        "Event[requestId=" + RequestId + ", visitorId=" + VisitorId + "]";
+        "EventRead[requestId=" + Event?.RequestId + ", hasDocument=" + (HasDocument ? "true" : "false") + "]";
 }
 
-/// <summary>One page of events, newest first.</summary>
-public sealed class EventPage
+/// <summary>What <see cref="EventsService.ListAsync"/> returns: one page of events, newest first.</summary>
+public sealed class EventList : IJsonOnDeserialized
 {
-    private readonly IReadOnlyList<Event>? _rows;
-
     /// <summary>The events on this page. Never null; possibly empty.</summary>
     [JsonPropertyName("rows")]
-    public IReadOnlyList<Event> Rows
-    {
-        get => _rows ?? Array.Empty<Event>();
-        init => _rows = Json.WithoutNulls(value);
-    }
+    [JsonRequired]
+    public IReadOnlyList<EventObject> Rows { get; init; } = Array.Empty<EventObject>();
 
     /// <summary>The one-based page number returned.</summary>
     [JsonPropertyName("page")]
+    [JsonRequired]
     public int Page { get; init; }
 
     /// <summary>Rows per page the server applied.</summary>
     [JsonPropertyName("page_size")]
+    [JsonRequired]
     public int PageSize { get; init; }
 
     /// <summary>The response body exactly as it arrived.</summary>
@@ -478,10 +761,105 @@ public sealed class EventPage
     public JsonElement Raw { get; internal set; }
 
     /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized() => Decode.Entries(Rows, "rows");
+
+    /// <inheritdoc/>
     [SuppressMessage(
         "Globalization",
         "CA1305:Specify IFormatProvider",
         Justification = "Diagnostic text, not a formatted value a caller parses.")]
     public override string ToString() =>
-        "EventPage[page=" + Page + ", pageSize=" + PageSize + ", rows=" + Rows.Count + "]";
+        "EventList[page=" + Page + ", pageSize=" + PageSize + ", rows=" + Rows.Count + "]";
+}
+
+/// <summary>
+/// The data of an <c>identification.refused</c> webhook: which request was
+/// refused, and why.
+/// </summary>
+public sealed class Refusal : IJsonOnDeserialized
+{
+    /// <summary>Identifies the refused request.</summary>
+    [JsonPropertyName("request_id")]
+    [JsonRequired]
+    public string RequestId { get; init; } = string.Empty;
+
+    /// <summary>The SDK key the request was sent with.</summary>
+    [JsonPropertyName("sdk_key_id")]
+    [JsonRequired]
+    public string SdkKeyId { get; init; } = string.Empty;
+
+    /// <summary>The key's project. <see langword="null"/> when the request named no key that exists.</summary>
+    [JsonPropertyName("project_id")]
+    [JsonRequired]
+    public string? ProjectId { get; init; }
+
+    /// <summary>Why the request was refused. See <see cref="RefusalReasons"/>.</summary>
+    [JsonPropertyName("reason")]
+    [JsonRequired]
+    public string Reason { get; init; } = string.Empty;
+
+    /// <summary>The HTTP status the request was answered with.</summary>
+    [JsonPropertyName("status")]
+    [JsonRequired]
+    public int Status { get; init; }
+
+    /// <summary>When a rate refusal can be retried, in seconds. <see langword="null"/> for any other reason.</summary>
+    [JsonPropertyName("retry_after_seconds")]
+    [JsonRequired]
+    public int? RetryAfterSeconds { get; init; }
+
+    /// <summary>Which limit refused the request. See <see cref="RateLimitScopes"/>. <see langword="null"/> when none applies.</summary>
+    [JsonPropertyName("scope")]
+    [JsonRequired]
+    public string? Scope { get; init; }
+
+    /// <summary>How many refusals of the same reason were folded into this one since the last one sent.</summary>
+    [JsonPropertyName("suppressed")]
+    [JsonRequired]
+    public int Suppressed { get; init; }
+
+    /// <inheritdoc/>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        Decode.Present(RequestId, "request_id");
+        Decode.Present(SdkKeyId, "sdk_key_id");
+        Decode.Present(Reason, "reason");
+    }
+
+    /// <inheritdoc/>
+    [SuppressMessage(
+        "Globalization",
+        "CA1305:Specify IFormatProvider",
+        Justification = "Diagnostic text, not a formatted value a caller parses.")]
+    public override string ToString() =>
+        "Refusal[requestId=" + RequestId + ", reason=" + Reason + ", status=" + Status + "]";
+}
+
+/// <summary>The checks every decoded type runs on itself once bound.</summary>
+internal static class Decode
+{
+    /// <summary>
+    /// Refuses a <see langword="null"/> where the type has none: the binder
+    /// stores a JSON <c>null</c> whatever the annotation says.
+    /// </summary>
+    /// <exception cref="JsonException">The value is null. The message names the key, never a value.</exception>
+    internal static void Present(object? value, string key)
+    {
+        if (value is null)
+        {
+            throw new JsonException(key + " is null");
+        }
+    }
+
+    /// <summary>Refuses a null list, or a list holding a null entry.</summary>
+    /// <exception cref="JsonException">The list or one of its entries is null.</exception>
+    internal static void Entries<T>(IReadOnlyList<T>? items, string key)
+        where T : class
+    {
+        Present(items, key);
+        foreach (T? item in items!)
+        {
+            Present(item, key + "[]");
+        }
+    }
 }

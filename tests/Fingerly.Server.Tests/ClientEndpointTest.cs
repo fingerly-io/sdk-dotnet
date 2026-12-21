@@ -79,7 +79,7 @@ public class ClientEndpointTest
     public async Task ALoopbackEndpointWithTheFlagIsReached()
     {
         await using TestApi api = await TestApi.RespondAsync(
-            200, """{"request_id":"r1","visitor_id":"v1","occurred_at":"2026-01-02T03:04:05Z"}""");
+            200, Fixtures.EventRead());
         using FingerlyClient client = Client(api.Origin, allowInsecureLoopback: true);
 
         await client.Events.GetAsync("r1");

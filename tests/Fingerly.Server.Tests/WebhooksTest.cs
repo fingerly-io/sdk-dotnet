@@ -153,12 +153,63 @@ public class WebhooksTest
     }
 
     [Fact]
-    public void ParsesTheEnvelope()
+    public void ParsesACompletedIdentificationIntoTheEvent()
     {
-        WebhookEvent delivery = Webhooks.Parse(Payload);
+        WebhookEvent delivery = Webhooks.Parse(Encoding.UTF8.GetBytes(Fixtures.Named("webhook_completed").Json));
 
-        Assert.Equal("evt_1", delivery.Id);
-        Assert.Equal("identification.completed", delivery.Type);
+        Assert.Equal(WebhookEventTypes.IdentificationCompleted, delivery.Type);
+        Assert.Equal(1, delivery.Version);
+        Assert.Equal(new DateTimeOffset(2026, 9, 17, 12, 0, 0, TimeSpan.Zero), delivery.CreatedAt);
+        EventObject ev = Assert.IsType<EventObject>(delivery.Event);
+        Assert.True(ev.Visitor.Identifiable);
+        Assert.Equal(delivery.Data.GetProperty("request_id").GetString(), ev.RequestId);
+        Assert.Equal(delivery.Data.GetRawText(), ev.Raw.GetRawText());
+        Assert.Null(delivery.Refusal);
+    }
+
+    [Fact]
+    public void ParsesASuspectVisitorIntoTheEvent()
+    {
+        WebhookEvent delivery = Webhooks.Parse(Encoding.UTF8.GetBytes(Fixtures.Named("webhook_suspect").Json));
+
+        Assert.Equal(WebhookEventTypes.VisitorSuspect, delivery.Type);
+        EventRisk risk = Assert.IsType<EventRisk>(delivery.Event?.Risk);
+        Assert.Equal(SuspectLevels.High, risk.Level);
+        Assert.True(risk.Score >= risk.Threshold);
+    }
+
+    [Fact]
+    public void ParsesARefusalIntoTheRefusal()
+    {
+        WebhookEvent delivery = Webhooks.Parse(Encoding.UTF8.GetBytes(Fixtures.Named("webhook_refused").Json));
+
+        Assert.Equal(WebhookEventTypes.IdentificationRefused, delivery.Type);
+        Assert.Null(delivery.Event);
+        Refusal refusal = Assert.IsType<Refusal>(delivery.Refusal);
+        Assert.Equal(RefusalReasons.RateLimited, refusal.Reason);
+        Assert.Equal(429, refusal.Status);
+        Assert.Equal(1, refusal.RetryAfterSeconds);
+        Assert.Equal(RateLimitScopes.Key, refusal.Scope);
+        Assert.Equal(2, refusal.Suppressed);
+        Assert.Equal("01a0a7f3-2c18-7a40-9b2e-5d6f8a1c3e07", refusal.SdkKeyId);
+    }
+
+    [Fact]
+    public void RefusesADeliveryWhoseDataDoesNotFitItsType()
+    {
+        string completed = Fixtures.Named("webhook_completed").Json;
+        var body = System.Text.Json.Nodes.JsonNode.Parse(completed)!.AsObject();
+        body["data"]!.AsObject().Remove("visitor");
+        Assert.Throws<FingerlyException>(() => Webhooks.Parse(Encoding.UTF8.GetBytes(body.ToJsonString())));
+
+        body = System.Text.Json.Nodes.JsonNode.Parse(Fixtures.Named("webhook_refused").Json)!.AsObject();
+        body["data"] = null;
+        Assert.Throws<FingerlyException>(() => Webhooks.Parse(Encoding.UTF8.GetBytes(body.ToJsonString())));
+
+        // An envelope missing one of its own keys is not a delivery either.
+        body = System.Text.Json.Nodes.JsonNode.Parse(completed)!.AsObject();
+        body.Remove("organization_id");
+        Assert.Throws<FingerlyException>(() => Webhooks.Parse(Encoding.UTF8.GetBytes(body.ToJsonString())));
     }
 
     [Fact]

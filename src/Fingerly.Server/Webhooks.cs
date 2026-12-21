@@ -113,23 +113,49 @@ public static class Webhooks
     }
 
     /// <summary>
-    /// Parses a delivery's envelope.
+    /// Parses a delivery: its envelope, and its data by type.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Verify the bytes before calling this: parsing an unverified body is
     /// trusting whoever sent it.
+    /// </para>
+    /// <para>
+    /// <see cref="WebhookEvent.Event"/> holds the data of
+    /// <see cref="WebhookEventTypes.IdentificationCompleted"/> and
+    /// <see cref="WebhookEventTypes.VisitorSuspect"/>, and
+    /// <see cref="WebhookEvent.Refusal"/> that of
+    /// <see cref="WebhookEventTypes.IdentificationRefused"/>. Any other type
+    /// keeps its data only in <see cref="WebhookEvent.Data"/>.
+    /// </para>
     /// </remarks>
     /// <param name="payload">The raw delivery body.</param>
-    /// <returns>The decoded envelope.</returns>
+    /// <returns>The decoded delivery.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="payload"/> is null.</exception>
-    /// <exception cref="FingerlyException">The body is not a Fingerly webhook envelope.</exception>
+    /// <exception cref="FingerlyException">
+    /// The body is not a Fingerly webhook envelope, or its data does not fit
+    /// its type.
+    /// </exception>
     public static WebhookEvent Parse(byte[] payload)
     {
         if (payload is null)
         {
             throw new ArgumentNullException(nameof(payload));
         }
-        return Json.Read(payload, FingerlyJsonContext.Default.WebhookEvent);
+        WebhookEvent delivery = Json.Read(payload, FingerlyJsonContext.Default.WebhookEvent);
+        switch (delivery.Type)
+        {
+            case WebhookEventTypes.IdentificationCompleted:
+            case WebhookEventTypes.VisitorSuspect:
+                delivery.Event = EventObject.Read(delivery.Data);
+                break;
+            case WebhookEventTypes.IdentificationRefused:
+                delivery.Refusal = Json.Read(delivery.Data, FingerlyJsonContext.Default.Refusal);
+                break;
+            default:
+                break;
+        }
+        return delivery;
     }
 
     /// <summary>Reports whether the signed time is within tolerance of now.</summary>

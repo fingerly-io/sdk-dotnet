@@ -30,7 +30,7 @@ public sealed class EventsService
     /// </summary>
     /// <param name="requestId">The <c>request_id</c> returned by identification.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The stored event.</returns>
+    /// <returns>The event, and whether its archived submission can be read yet.</returns>
     /// <exception cref="ArgumentException"><paramref name="requestId"/> is empty, "." or "..".</exception>
     /// <exception cref="FingerlyApiException">
     /// Any non-2xx response. <c>404 event_pending</c>
@@ -42,13 +42,13 @@ public sealed class EventsService
     /// </exception>
     /// <exception cref="FingerlyTimeoutException">The request exceeded the client timeout.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
-    public async Task<Event> GetAsync(string requestId, CancellationToken cancellationToken = default)
+    public async Task<EventRead> GetAsync(string requestId, CancellationToken cancellationToken = default)
     {
         byte[] body = await _client.GetAsync(PathFor(requestId), cancellationToken).ConfigureAwait(false);
 
-        Event stored = Json.Read(body, FingerlyJsonContext.Default.Event);
-        stored.Raw = Json.Tree(body);
-        return stored;
+        EventRead read = Json.Read(body, FingerlyJsonContext.Default.EventRead);
+        KeepRaw(read, Json.Tree(body));
+        return read;
     }
 
     /// <summary>
@@ -92,13 +92,14 @@ public sealed class EventsService
     /// (older than <see cref="VerifyOptions.MaxAgeSeconds"/>, or a time that
     /// cannot be read), <see cref="VerifyReasons.TagMismatch"/> (only when
     /// <see cref="VerifyOptions.Tag"/> is set),
-    /// <see cref="VerifyReasons.Unidentifiable"/> and
-    /// <see cref="VerifyReasons.Unscored"/>. When all pass and
+    /// <see cref="VerifyReasons.Unidentifiable"/> (<see cref="EventVisitor.Identifiable"/>
+    /// is false) and <see cref="VerifyReasons.Unscored"/>
+    /// (<see cref="EventObject.Risk"/> is null). When all pass and
     /// <see cref="VerifyOptions.Consume"/> is true, the event is consumed;
     /// one consumed before gives <see cref="VerifyReasons.AlreadyConsumed"/>.
     /// </para>
     /// <para>
-    /// The suspect score, level and triggers are never looked at: apply your
+    /// The score, its level and the signals are never looked at: apply your
     /// own policy to them once <see cref="VerifyResult.Ok"/> is true.
     /// </para>
     /// </remarks>
@@ -135,23 +136,24 @@ public sealed class EventsService
         {
             return new VerifyResult(VerifyReasons.NotFound, null);
         }
-        Event stored = ReadLeniently(body);
+        EventRead read = ReadLeniently(body);
+        EventObject stored = read.Event;
 
         if (!Recent(stored.Raw, options.MaxAgeSeconds, DateTimeOffset.UtcNow))
         {
-            return new VerifyResult(VerifyReasons.TooOld, stored);
+            return new VerifyResult(VerifyReasons.TooOld, read);
         }
         if (options.Tag is not null && !string.Equals(stored.Tag ?? string.Empty, options.Tag, StringComparison.Ordinal))
         {
-            return new VerifyResult(VerifyReasons.TagMismatch, stored);
+            return new VerifyResult(VerifyReasons.TagMismatch, read);
         }
-        if (string.IsNullOrEmpty(stored.VisitorId))
+        if (!stored.Visitor.Identifiable)
         {
-            return new VerifyResult(VerifyReasons.Unidentifiable, stored);
+            return new VerifyResult(VerifyReasons.Unidentifiable, read);
         }
-        if (!stored.IsScored)
+        if (stored.Risk is null)
         {
-            return new VerifyResult(VerifyReasons.Unscored, stored);
+            return new VerifyResult(VerifyReasons.Unscored, read);
         }
         if (options.Consume)
         {
@@ -161,14 +163,14 @@ public sealed class EventsService
             }
             catch (FingerlyEventAlreadyConsumedException)
             {
-                return new VerifyResult(VerifyReasons.AlreadyConsumed, stored);
+                return new VerifyResult(VerifyReasons.AlreadyConsumed, read);
             }
             catch (FingerlyApiException error) when (error.IsEventNotFound)
             {
                 return new VerifyResult(VerifyReasons.NotFound, null);
             }
         }
-        return new VerifyResult(VerifyReasons.None, stored);
+        return new VerifyResult(VerifyReasons.None, read);
     }
 
     /// <summary>
@@ -186,29 +188,44 @@ public sealed class EventsService
     }
 
     /// <summary>
-    /// Reads an event as <see cref="GetAsync"/> does, except that an
-    /// <c>occurred_at</c> that cannot be read is dropped rather than fatal:
-    /// verification turns it into <see cref="VerifyReasons.TooOld"/>.
+    /// Points every <c>Raw</c> of a read at its own part of the body.
     /// </summary>
-    private static Event ReadLeniently(byte[] body)
+    private static void KeepRaw(EventRead read, JsonElement tree)
     {
-        JsonElement tree = Json.Tree(body);
-        Event stored;
-        try
-        {
-            stored = Json.Read(body, FingerlyJsonContext.Default.Event);
-        }
-        catch (FingerlyException) when (tree.ValueKind == JsonValueKind.Object
-            && tree.TryGetProperty("occurred_at", out _))
-        {
-            stored = Json.Read(WithoutProperty(tree, "occurred_at"), FingerlyJsonContext.Default.Event);
-        }
-        stored.Raw = tree;
-        return stored;
+        read.Raw = tree;
+        read.Event.Raw = tree.GetProperty("event");
     }
 
-    /// <summary>An object's JSON with one property left out.</summary>
-    private static byte[] WithoutProperty(JsonElement tree, string name)
+    /// <summary>
+    /// Reads an event as <see cref="GetAsync"/> does, except that an
+    /// <c>occurred_at</c> that is missing or cannot be read is not fatal: the
+    /// event reads with <see cref="DateTimeOffset.MinValue"/>, and
+    /// verification, which checks the raw text, turns it into
+    /// <see cref="VerifyReasons.TooOld"/>.
+    /// </summary>
+    private static EventRead ReadLeniently(byte[] body)
+    {
+        JsonElement tree = Json.Tree(body);
+        EventRead read;
+        try
+        {
+            read = Json.Read(body, FingerlyJsonContext.Default.EventRead);
+        }
+        catch (FingerlyException) when (tree.ValueKind == JsonValueKind.Object
+            && tree.TryGetProperty("event", out JsonElement inner)
+            && inner.ValueKind == JsonValueKind.Object)
+        {
+            read = Json.Read(WithEarliestTime(tree), FingerlyJsonContext.Default.EventRead);
+        }
+        KeepRaw(read, tree);
+        return read;
+    }
+
+    /// <summary>
+    /// A read body whose event has the earliest time as its
+    /// <c>occurred_at</c>, whatever it held.
+    /// </summary>
+    private static byte[] WithEarliestTime(JsonElement tree)
     {
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer))
@@ -216,10 +233,21 @@ public sealed class EventsService
             writer.WriteStartObject();
             foreach (JsonProperty property in tree.EnumerateObject())
             {
-                if (property.Name != name)
+                if (property.Name != "event")
                 {
                     property.WriteTo(writer);
+                    continue;
                 }
+                writer.WriteStartObject("event");
+                foreach (JsonProperty member in property.Value.EnumerateObject())
+                {
+                    if (member.Name != "occurred_at")
+                    {
+                        member.WriteTo(writer);
+                    }
+                }
+                writer.WriteString("occurred_at", DateTimeOffset.MinValue);
+                writer.WriteEndObject();
             }
             writer.WriteEndObject();
         }
@@ -264,15 +292,21 @@ public sealed class EventsService
     /// <returns>One page of events.</returns>
     /// <exception cref="FingerlyApiException">Any non-2xx response.</exception>
     /// <exception cref="FingerlyTimeoutException">The request exceeded the client timeout.</exception>
-    public async Task<EventPage> ListAsync(
+    public async Task<EventList> ListAsync(
         EventListOptions? options = null, CancellationToken cancellationToken = default)
     {
         string query = options is null ? string.Empty : options.ToQuery();
         byte[] body = await _client.GetAsync("events" + query, cancellationToken)
             .ConfigureAwait(false);
 
-        EventPage page = Json.Read(body, FingerlyJsonContext.Default.EventPage);
-        page.Raw = Json.Tree(body);
-        return page;
+        EventList list = Json.Read(body, FingerlyJsonContext.Default.EventList);
+        JsonElement tree = Json.Tree(body);
+        list.Raw = tree;
+        int index = 0;
+        foreach (JsonElement row in tree.GetProperty("rows").EnumerateArray())
+        {
+            list.Rows[index++].Raw = row;
+        }
+        return list;
     }
 }

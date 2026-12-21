@@ -11,8 +11,7 @@ namespace Fingerly.Tests;
 public class FingerlyClientTest
 {
     private const string SecretKey = "fly_sk_production_abc123";
-    private const string EventJson =
-        """{"request_id":"r1","visitor_id":"v1","occurred_at":"2026-01-02T03:04:05Z"}""";
+    private static readonly string EventJson = Fixtures.EventRead();
 
     [Theory]
     [InlineData("")]

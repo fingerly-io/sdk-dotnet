@@ -25,15 +25,14 @@ namespace Fingerly;
     // A field the API adds after this SDK was released must not break a client
     // that has not upgraded. The whole body stays reachable through Raw.
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip)]
-[JsonSerializable(typeof(Event))]
-[JsonSerializable(typeof(EventPage))]
+[JsonSerializable(typeof(EventRead))]
+[JsonSerializable(typeof(EventList))]
+[JsonSerializable(typeof(EventObject))]
+[JsonSerializable(typeof(EventSignals))]
+[JsonSerializable(typeof(EventSignalGroup))]
+[JsonSerializable(typeof(Refusal))]
 [JsonSerializable(typeof(AiAgent))]
 [JsonSerializable(typeof(AiVerification))]
-[JsonSerializable(typeof(Checks))]
-[JsonSerializable(typeof(Check))]
-[JsonSerializable(typeof(VisitorTimes))]
-[JsonSerializable(typeof(Velocity))]
-[JsonSerializable(typeof(VelocityWindow))]
 [JsonSerializable(typeof(WebhookEvent))]
 [JsonSerializable(typeof(ApiErrorEnvelope))]
 [JsonSerializable(typeof(DeviceCheckBits))]
@@ -81,37 +80,6 @@ internal sealed class ApiError
 internal static class Json
 {
     /// <summary>
-    /// The list without its null entries, for a list property declared as
-    /// holding none: the binder stores a JSON <c>null</c> entry whatever the
-    /// annotation says. Allocates only when there is one to drop.
-    /// </summary>
-    internal static IReadOnlyList<T>? WithoutNulls<T>(IReadOnlyList<T>? items)
-        where T : class
-    {
-        if (items is null)
-        {
-            return null;
-        }
-        for (int i = 0; i < items.Count; i++)
-        {
-            if (items[i] is null)
-            {
-                var kept = new List<T>(items.Count - 1);
-                for (int j = 0; j < items.Count; j++)
-                {
-                    T? item = items[j];
-                    if (item is not null)
-                    {
-                        kept.Add(item);
-                    }
-                }
-                return kept;
-            }
-        }
-        return items;
-    }
-
-    /// <summary>
     /// Parses a response body into a standalone tree.
     /// </summary>
     /// <remarks>
@@ -151,6 +119,26 @@ internal static class Json
             || cause is InvalidOperationException || cause is FormatException)
         {
             // As above: the binder's message can quote a value.
+            throw new FingerlyException("Fingerly API returned an unexpected " + typeof(T).Name);
+        }
+        return value ?? throw new FingerlyException(
+            "Fingerly API returned an unexpected " + typeof(T).Name);
+    }
+
+    /// <summary>
+    /// Reads a tree, such as one member of a body, into one of the SDK's types.
+    /// </summary>
+    /// <exception cref="FingerlyException">The tree does not fit the type.</exception>
+    internal static T Read<T>(JsonElement tree, JsonTypeInfo<T> typeInfo)
+    {
+        T? value;
+        try
+        {
+            value = tree.Deserialize(typeInfo);
+        }
+        catch (Exception cause) when (cause is JsonException || cause is NotSupportedException
+            || cause is InvalidOperationException || cause is FormatException)
+        {
             throw new FingerlyException("Fingerly API returned an unexpected " + typeof(T).Name);
         }
         return value ?? throw new FingerlyException(

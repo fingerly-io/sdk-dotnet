@@ -37,8 +37,7 @@ public class ServiceCollectionTest
     [Fact]
     public async Task AddFingerlyRegistersAWorkingClient()
     {
-        await using TestApi api = await TestApi.RespondAsync(
-            200, """{"request_id":"r1","visitor_id":"v1","occurred_at":"2026-01-02T03:04:05Z"}""");
+        await using TestApi api = await TestApi.RespondAsync(200, Fixtures.EventRead());
 
         var services = new ServiceCollection();
         services.AddFingerly(options =>
@@ -49,9 +48,9 @@ public class ServiceCollectionTest
         });
         await using ServiceProvider provider = services.BuildServiceProvider();
 
-        Event stored = await provider.GetRequiredService<FingerlyClient>().Events.GetAsync("r1");
+        EventRead read = await provider.GetRequiredService<FingerlyClient>().Events.GetAsync("r1");
 
-        Assert.Equal("r1", stored.RequestId);
+        Assert.Equal("01a0a84b-e6a2-7c09-9f51-0b3d7a26c8e4", read.Event.RequestId);
         Assert.Equal(SecretKey, api.Requests[0].Header("X-API-Key"));
     }
 
@@ -77,7 +76,7 @@ public class ServiceCollectionTest
         {
             context.Response.Headers.Append("Set-Cookie", "upstream=one; Path=/");
             context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync("""{"request_id":"r1","visitor_id":"v1"}""");
+            await context.Response.WriteAsync(Fixtures.EventRead());
         });
         var services = new ServiceCollection();
         services.AddFingerly(options =>

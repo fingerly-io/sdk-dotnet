@@ -24,6 +24,7 @@
   <ItemGroup>
     <!-- One fake upstream API, shared with the core suite rather than copied. -->
     <Compile Include="../Fingerly.Server.Tests/TestApi.cs" Link="TestApi.cs" />
+    <Compile Include="../Fingerly.Server.Tests/Fixtures.cs" Link="Fixtures.cs" />
   </ItemGroup>
 
   <ItemGroup>

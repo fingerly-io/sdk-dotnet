@@ -28,8 +28,14 @@ await Expect<FingerlyException>(() => fingerly.Agents.ReportSightingsAsync(
 
 Console.WriteLine(Webhooks.Verify(
     "whsec", Encoding.UTF8.GetBytes("{}"), "1800000000", "sha256=nope"));
-Console.WriteLine(Webhooks.Parse(
-    Encoding.UTF8.GetBytes("""{"id":"evt_1","type":"t","data":{}}""")).Id);
+Console.WriteLine(Webhooks.Parse(Encoding.UTF8.GetBytes(
+    """{"id":"evt_1","type":"t","version":1,"organization_id":"o","environment":"live","created_at":"2026-09-17T12:00:00Z","data":{}}""")).Id);
+// The typed data of every identification webhook goes through the source
+// generator too, unknown groups included.
+Console.WriteLine(Webhooks.Parse(Encoding.UTF8.GetBytes(
+    """{"id":"evt_2","type":"identification.refused","version":1,"organization_id":"o","environment":"live","created_at":"2026-09-17T12:00:00Z","data":{"request_id":"r","sdk_key_id":"k","project_id":null,"reason":"rate_limited","status":429,"retry_after_seconds":1,"scope":"key","suppressed":0}}""")).Refusal);
+await Expect<FingerlyException>(() => System.Threading.Tasks.Task.FromResult(Webhooks.Parse(Encoding.UTF8.GetBytes(
+    """{"id":"evt_3","type":"visitor.suspect","version":1,"organization_id":"o","environment":"live","created_at":"2026-09-17T12:00:00Z","data":{"request_id":"r","signals":{"future_group":{}}}}"""))));
 
 using var proxy = new FingerlyProxy(new FingerlyProxyOptions
 {

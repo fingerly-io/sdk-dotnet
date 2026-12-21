@@ -7,12 +7,12 @@ namespace Fingerly;
 // nothing to the source-generated JSON context.
 
 /// <summary>
-/// The <see cref="Event.SuspectLevel"/> bands, as the exact strings the API
+/// The <see cref="EventRisk.Level"/> bands, as the exact strings the API
 /// sends. Also what <see cref="EventListOptions.Level"/> accepts.
 /// </summary>
 /// <remarks>
 /// <code>
-/// if (ev.SuspectLevel == SuspectLevels.High) return "review";
+/// if (ev.Risk?.Level == SuspectLevels.High) return "review";
 /// </code>
 /// </remarks>
 public static class SuspectLevels
@@ -28,8 +28,9 @@ public static class SuspectLevels
 }
 
 /// <summary>
-/// The <see cref="EventTrigger.Confidence"/> and <see cref="Check.Confidence"/>
-/// values, as the exact strings the API sends.
+/// The <see cref="EventSignalGroup.Confidence"/> and
+/// <see cref="EventFiredSignal.Confidence"/> values, as the exact strings the
+/// API sends, lowest first.
 /// </summary>
 public static class Confidences
 {
@@ -43,10 +44,10 @@ public static class Confidences
     public const string High = "high";
 }
 
-/// <summary>The <see cref="Check.Result"/> values, as the exact strings the API sends.</summary>
+/// <summary>The <see cref="EventSignalGroup.Result"/> values, as the exact strings the API sends.</summary>
 /// <remarks>
 /// <code>
-/// if (ev.Checks?.Vpn?.Result == CheckResults.Found) return "review";
+/// if (ev.Signals?.Vpn?.Result == CheckResults.Found) return "review";
 /// </code>
 /// </remarks>
 public static class CheckResults
@@ -57,16 +58,16 @@ public static class CheckResults
     /// <summary>The group was checked and not found. It does not prove the thing absent.</summary>
     public const string NotFound = "not_found";
 
-    /// <summary>The group was not checked on this event; <see cref="Check.Reason"/> says why.</summary>
+    /// <summary>The group was not checked on this event; <see cref="EventSignalGroup.Reason"/> says why.</summary>
     public const string NotChecked = "not_checked";
 }
 
 /// <summary>
-/// The <see cref="Check.Reason"/> values known today, as the exact strings
-/// the API sends.
+/// The <see cref="EventSignalGroup.Reason"/> values known today, as the exact
+/// strings the API sends.
 /// </summary>
 /// <remarks>
-/// The server can add reasons, so <see cref="Check.Reason"/> stays a string:
+/// The server can add reasons, so <see cref="EventSignalGroup.Reason"/> stays a string:
 /// keep a default branch for values not listed here.
 /// </remarks>
 public static class CheckReasons
@@ -86,7 +87,7 @@ public static class CheckReasons
 
 /// <summary>
 /// The server's verdict on a native event's hardware evidence, as the exact
-/// strings of <c>attestation.state</c> in <see cref="Event.Document"/>.
+/// strings of <c>attestation.state</c> in <see cref="EventRead.Document"/>.
 /// </summary>
 public static class AttestationStates
 {
@@ -102,7 +103,7 @@ public static class AttestationStates
 
 /// <summary>
 /// The detail behind <see cref="AttestationStates"/>, as the exact strings of
-/// <c>attestation.status</c> in <see cref="Event.Document"/>.
+/// <c>attestation.status</c> in <see cref="EventRead.Document"/>.
 /// </summary>
 public static class AttestationStatuses
 {
@@ -124,7 +125,7 @@ public static class AttestationStatuses
 
 /// <summary>
 /// Why a native SDK sent no attestation, as the exact strings of
-/// <c>attestation.attest_skipped</c> in <see cref="Event.Document"/>. The app
+/// <c>attestation.attest_skipped</c> in <see cref="EventRead.Document"/>. The app
 /// reports it about itself; it is diagnostic only and never changes the score.
 /// </summary>
 public static class AttestSkippedReasons
@@ -180,7 +181,7 @@ public static class AttestSkippedReasons
 /// switch (webhook.Type)
 /// {
 ///     case WebhookEventTypes.VisitorSuspect:
-///         Review(webhook.Data);
+///         Review(webhook.Event!);
 ///         break;
 ///     default:
 ///         break; // a type added later
@@ -218,7 +219,7 @@ public static class WebhookEnvironments
     public const string Test = "test";
 }
 
-/// <summary>The <see cref="Event.State"/> values, as the exact strings the API sends.</summary>
+/// <summary>The <see cref="EventObject.State"/> values, as the exact strings the API sends.</summary>
 /// <remarks>
 /// A stored event is <see cref="Enriched"/> or <see cref="Unavailable"/>. An
 /// event still being recorded is not returned as a row: the read throws a
@@ -233,11 +234,37 @@ public static class EventStates
     /// <summary>The submission was enriched and stored.</summary>
     public const string Enriched = "enriched";
 
-    /// <summary>Enrichment produced nothing; <see cref="Event.Reason"/> says why.</summary>
+    /// <summary>The address could not be looked up; <see cref="EventObject.StateReason"/> says why.</summary>
     public const string Unavailable = "unavailable";
 }
 
-/// <summary>The <see cref="Event.Environment"/> values, as the exact strings the API sends.</summary>
+/// <summary>
+/// The <see cref="EventObject.StateReason"/> values, as the exact strings the
+/// API sends: why an event is <see cref="EventStates.Unavailable"/>. The API
+/// can add values, so keep a default branch.
+/// </summary>
+public static class StateReasons
+{
+    /// <summary>The server has no IP database configured.</summary>
+    public const string NoIpDatabase = "no-ip-database";
+
+    /// <summary>The request's address could not be used.</summary>
+    public const string ClientAddressUnusable = "client-address-unusable";
+
+    /// <summary>The IP database was not loaded when the request arrived.</summary>
+    public const string IpDatabaseNotLoaded = "ip-database-not-loaded";
+
+    /// <summary>The IP database's record for the address could not be read.</summary>
+    public const string IpDatabaseRecordUnreadable = "ip-database-record-unreadable";
+
+    /// <summary>The server had no address lookup configured.</summary>
+    public const string NoEnricherConfigured = "no-enricher-configured";
+
+    /// <summary>Any other reason.</summary>
+    public const string Unknown = "unknown";
+}
+
+/// <summary>The <see cref="EventObject.Environment"/> values, as the exact strings the API sends.</summary>
 public static class Environments
 {
     /// <summary>Production.</summary>
@@ -251,9 +278,9 @@ public static class Environments
 }
 
 /// <summary>
-/// The <see cref="Event.Platform"/> scoring profiles, as the exact strings the
-/// API sends. <see cref="Event.SdkPlatform"/> is what the SDK called itself and
-/// is not one of these.
+/// The <see cref="EventDevice.Platform"/> scoring profiles, as the exact
+/// strings the API sends. <see cref="EventSdk.Platform"/> is the SDK that sent
+/// the report and is not one of these.
 /// </summary>
 public static class Platforms
 {
@@ -268,11 +295,14 @@ public static class Platforms
 }
 
 /// <summary>
-/// The <see cref="Event.AnonymityNetwork"/> values, as the exact strings the
-/// API sends. The property is absent on an ordinary connection.
+/// The <see cref="EventNetwork.Anonymity"/> values, as the exact strings the
+/// API sends. <see cref="None"/> is an ordinary address.
 /// </summary>
 public static class AnonymityNetworks
 {
+    /// <summary>An ordinary address, on no anonymizing network.</summary>
+    public const string None = "none";
+
     /// <summary>A Tor exit node.</summary>
     public const string Tor = "tor";
 
@@ -289,7 +319,7 @@ public static class AnonymityNetworks
     public const string Hosting = "hosting";
 }
 
-/// <summary>The <see cref="Event.DeviceKind"/> values, as the exact strings the API sends.</summary>
+/// <summary>The <see cref="EventDevice.Kind"/> values, as the exact strings the API sends.</summary>
 public static class DeviceKinds
 {
     /// <summary>A desktop or laptop.</summary>
@@ -305,7 +335,10 @@ public static class DeviceKinds
     public const string Server = "server";
 }
 
-/// <summary>The <see cref="Event.VisitorKind"/> values, as the exact strings the API sends.</summary>
+/// <summary>
+/// The <see cref="EventVisitor.Kind"/> and <see cref="AgentAnswer.VisitorKind"/>
+/// values, as the exact strings the API sends.
+/// </summary>
 public static class VisitorKinds
 {
     /// <summary>A browser or an app.</summary>
@@ -328,25 +361,26 @@ public static class VisitorKinds
 }
 
 /// <summary>
-/// The <see cref="AiAgent.Id"/> values, as the exact strings the API sends.
+/// The <see cref="EventAi.Id"/> and <see cref="AiAgent.Id"/> values, as the
+/// exact strings the API sends.
 /// Also what <see cref="EventListOptions.AiAgent"/> accepts. The API can add
 /// values, so keep a default branch.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Compare these, never <see cref="AiAgent.Name"/>, which is display text and
+/// Compare these, never <see cref="EventAi.Name"/>, which is display text and
 /// follows the operator's spelling. An identifier never changes once
 /// published.
 /// </para>
 /// <para>
 /// An identifier names the agent's claim, not a verified identity, so a
 /// decision to let an agent in also checks that
-/// <see cref="AiVerification.Result"/> is
+/// <see cref="EventAiVerification.Result"/> is
 /// <see cref="AiVerificationResults.Pass"/>:
 /// </para>
 /// <code>
-/// if (ev.Ai?.Id == AiAgentIds.ChatgptAgent
-///     &amp;&amp; ev.Ai.Verification?.Result == AiVerificationResults.Pass)
+/// if (ev.Visitor.Ai?.Id == AiAgentIds.ChatgptAgent
+///     &amp;&amp; ev.Visitor.Ai.Verification.Result == AiVerificationResults.Pass)
 /// {
 ///     // OpenAI's agent, verified
 /// }
@@ -467,16 +501,16 @@ public static class AiAgentIds
 }
 
 /// <summary>
-/// The <see cref="AiAgent.Provider"/> values, the companies that operate the
+/// The <see cref="EventAi.Provider"/> and <see cref="AiAgent.Provider"/> values, the companies that operate the
 /// agents in <see cref="AiAgentIds"/>, as the exact strings the API sends.
 /// Also what <see cref="EventListOptions.AiProvider"/> accepts. The API can
 /// add values, so keep a default branch.
 /// </summary>
 /// <remarks>
-/// Compare these, never <see cref="AiAgent.ProviderName"/>, which is display
+/// Compare these, never <see cref="EventAi.ProviderName"/>, which is display
 /// text.
 /// <code>
-/// bool licensed = ev.Ai?.Provider is AiProviders.Openai or AiProviders.Anthropic;
+/// bool licensed = ev.Visitor.Ai?.Provider is AiProviders.Openai or AiProviders.Anthropic;
 /// </code>
 /// </remarks>
 public static class AiProviders
@@ -540,7 +574,7 @@ public static class AiProviders
 }
 
 /// <summary>
-/// The <see cref="AiAgent.Purpose"/> values, as the exact strings the API
+/// The <see cref="EventAi.Purpose"/> and <see cref="AiAgent.Purpose"/> values, as the exact strings the API
 /// sends. The API can add values, so keep a default branch.
 /// </summary>
 public static class AiPurposes
@@ -559,7 +593,7 @@ public static class AiPurposes
 }
 
 /// <summary>
-/// The <see cref="AiAgent.Runtime"/> values, as the exact strings the API
+/// The <see cref="EventAi.Runtime"/> and <see cref="AiAgent.Runtime"/> values, as the exact strings the API
 /// sends. The API can add values, so keep a default branch.
 /// </summary>
 public static class AiRuntimes
@@ -575,7 +609,7 @@ public static class AiRuntimes
 }
 
 /// <summary>
-/// The <see cref="AiVerification.Method"/> values, as the exact strings the
+/// The <see cref="EventAiVerification.Method"/> and <see cref="AiVerification.Method"/> values, as the exact strings the
 /// API sends. The API can add values, so keep a default branch.
 /// </summary>
 public static class AiVerificationMethods
@@ -594,7 +628,7 @@ public static class AiVerificationMethods
 }
 
 /// <summary>
-/// The <see cref="AiVerification.Result"/> values, as the exact strings the
+/// The <see cref="EventAiVerification.Result"/> and <see cref="AiVerification.Result"/> values, as the exact strings the
 /// API sends. The API can add values, so keep a default branch.
 /// </summary>
 public static class AiVerificationResults
@@ -610,7 +644,7 @@ public static class AiVerificationResults
 }
 
 /// <summary>
-/// The browsers <see cref="Event.Agent"/> can name. That field also names
+/// The browsers <see cref="EventDeviceAgent.Name"/> can name. That field also names
 /// apps, crawlers, AI agents and tools, so it is not a closed set: compare
 /// with these and let any other value through.
 /// </summary>
@@ -651,7 +685,7 @@ public static class Browsers
 }
 
 /// <summary>
-/// The operating systems <see cref="Event.Os"/> can name, without a release.
+/// The operating systems <see cref="EventDevice.Os"/> can name, without a release.
 /// </summary>
 public static class OperatingSystems
 {
@@ -675,9 +709,9 @@ public static class OperatingSystems
 }
 
 /// <summary>
-/// The SDKs <see cref="Event.SdkPlatform"/> can name. It is finer than the
-/// scoring profile in <see cref="Event.Platform"/>: a Flutter app on iOS is
-/// scored as iOS.
+/// The SDKs <see cref="EventSdk.Platform"/> can name. It is finer than the
+/// scoring profile in <see cref="EventDevice.Platform"/>: a Flutter app on iOS
+/// is scored as iOS.
 /// </summary>
 public static class SdkPlatforms
 {
@@ -726,8 +760,8 @@ public static class RiskSources
 }
 
 /// <summary>
-/// Why identify requests were refused: the <c>reason</c> of an
-/// <c>identification.refused</c> webhook.
+/// Why identify requests were refused: <see cref="Refusal.Reason"/>, the
+/// <c>reason</c> of an <c>identification.refused</c> webhook.
 /// </summary>
 public static class RefusalReasons
 {
